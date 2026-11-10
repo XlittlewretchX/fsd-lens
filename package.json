@@ -10,17 +10,26 @@
     "node": "^22.18.0 || >=24.0.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
+    "dev": "pnpm --filter @fsd/web dev",
+    "build": "pnpm -r build",
+    "preview": "pnpm --filter @fsd/web preview",
+    "typecheck": "tsc --noEmit && pnpm -r typecheck",
+    "lint": "eslint . --max-warnings 0",
+    "check:architecture": "steiger apps/web/src --fail-on-warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@feature-sliced/steiger-plugin": "^0.8.2",
     "@types/node": "^22.20.5",
     "eslint": "^10.14.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-vue": "^10.12.0",
     "prettier": "^3.9.10",
+    "steiger": "^0.10.0",
     "typescript": "~5.9.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.72.1",
+    "vue-eslint-parser": "^10.4.2"
   }
 }
