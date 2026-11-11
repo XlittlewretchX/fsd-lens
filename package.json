@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0",
     "check:architecture": "steiger apps/web/src --fail-on-warnings",
+    "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -30,6 +31,7 @@
     "steiger": "^0.10.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.72.1",
+    "vitest": "^5.1.0",
     "vue-eslint-parser": "^10.4.2"
   }
 }
