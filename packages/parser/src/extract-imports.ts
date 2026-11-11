@@ -1,4 +1,5 @@
 import { extname } from 'node:path';
+import { parse as parseVue } from '@vue/compiler-sfc';
 import ts from 'typescript';
 
 export interface ImportReference {
@@ -22,11 +23,48 @@ function hasOnlyTypeSpecifiers(elements: readonly (ts.ImportSpecifier | ts.Expor
 
 /** Extracts module specifiers from source text with one-based literal positions. */
 export function extractImports(fileName: string, source: string): ImportReference[] {
-  const scriptKind = scriptKinds.get(extname(fileName).toLowerCase());
+  const extension = extname(fileName).toLowerCase();
+  if (extension === '.vue') return extractVueImports(fileName, source);
+
+  const scriptKind = scriptKinds.get(extension);
   if (scriptKind === undefined) {
-    throw new TypeError('Import extraction requires a .js, .jsx, .ts or .tsx file');
+    throw new TypeError('Import extraction requires a .js, .jsx, .ts, .tsx or .vue file');
   }
 
+  return extractScriptImports(fileName, source, scriptKind);
+}
+
+function extractVueImports(fileName: string, source: string): ImportReference[] {
+  const { descriptor, errors } = parseVue(source, { filename: fileName, sourceMap: false });
+  if (errors.length > 0) {
+    const error = errors[0];
+    throw new SyntaxError(`${fileName}: ${error.message}`, { cause: error });
+  }
+
+  const blocks = [descriptor.script, descriptor.scriptSetup]
+    .filter((block) => block !== null)
+    .sort((left, right) => left.loc.start.offset - right.loc.start.offset);
+
+  return blocks.flatMap((block) => {
+    if (block.attrs.src) return [];
+
+    const lang = block.lang ?? 'js';
+    const scriptKind = scriptKinds.get(`.${lang}`);
+    if (scriptKind === undefined) {
+      throw new TypeError(`${fileName}: unsupported Vue script language "${lang}"`);
+    }
+
+    // Preserve the original character offsets and line endings before this block.
+    const padding = source.slice(0, block.loc.start.offset).replace(/[^\r\n\u2028\u2029]/g, ' ');
+    return extractScriptImports(fileName, padding + block.content, scriptKind);
+  });
+}
+
+function extractScriptImports(
+  fileName: string,
+  source: string,
+  scriptKind: ts.ScriptKind,
+): ImportReference[] {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, scriptKind);
   const references: ImportReference[] = [];
 

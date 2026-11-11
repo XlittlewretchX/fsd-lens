@@ -116,6 +116,6 @@ type State = import('./state.js').State;
   });
 
   it('reports unsupported file formats explicitly', () => {
-    expect(() => extractImports('component.vue', '<template />')).toThrow(TypeError);
+    expect(() => extractImports('component.svelte', '<p>Hello</p>')).toThrow(TypeError);
   });
 });
