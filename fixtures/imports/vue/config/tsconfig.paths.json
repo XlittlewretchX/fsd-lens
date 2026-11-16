@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../src/*"],
+      "@/ui/*": ["../missing/*", "../src/*"],
+      "@/ui/primary": ["../src/ProjectPanel.vue"]
+    }
+  }
+}
