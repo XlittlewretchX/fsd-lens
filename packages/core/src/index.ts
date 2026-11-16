@@ -7,3 +7,10 @@ export {
   type ProjectFile,
   type ProjectImport,
 } from './build-dependency-graph.js';
+export {
+  aggregateDependencyGraph,
+  type AggregatedDependency,
+  type AggregatedGraph,
+  type AggregatedNode,
+  type AggregationLevel,
+} from './aggregate-dependency-graph.js';
