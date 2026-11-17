@@ -1,4 +1,4 @@
-const layers = ['app', 'pages', 'widgets', 'features', 'entities', 'shared'] as const;
+export const layers = ['app', 'pages', 'widgets', 'features', 'entities', 'shared'] as const;
 
 export type FsdLayer = (typeof layers)[number];
 
