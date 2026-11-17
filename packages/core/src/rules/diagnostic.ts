@@ -1,3 +1,5 @@
+import type { FileDependency } from '../build-dependency-graph.js';
+
 export interface Diagnostic {
   id: string;
   ruleId: string;
@@ -10,4 +12,21 @@ export interface Diagnostic {
   line: number;
   column: number;
   edgeId: string;
+}
+
+type DiagnosticDetails = Pick<
+  Diagnostic,
+  'ruleId' | 'severity' | 'title' | 'description' | 'message'
+>;
+
+export function diagnosticForEdge(edge: FileDependency, details: DiagnosticDetails): Diagnostic {
+  return {
+    ...details,
+    id: JSON.stringify([details.ruleId, edge.id]),
+    source: edge.source,
+    target: edge.target,
+    line: edge.line,
+    column: edge.column,
+    edgeId: edge.id,
+  };
 }
