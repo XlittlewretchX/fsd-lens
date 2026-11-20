@@ -7,11 +7,12 @@ export interface Diagnostic {
   title: string;
   description: string;
   message: string;
+  specifier: string;
   source: string;
-  target: string;
+  target: string | null;
   line: number;
   column: number;
-  edgeId: string;
+  edgeId: string | null;
 }
 
 type DiagnosticDetails = Pick<
@@ -24,6 +25,7 @@ export function diagnosticForEdge(edge: FileDependency, details: DiagnosticDetai
     ...details,
     id: JSON.stringify([details.ruleId, edge.id]),
     source: edge.source,
+    specifier: edge.specifier,
     target: edge.target,
     line: edge.line,
     column: edge.column,
