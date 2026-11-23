@@ -16,7 +16,9 @@ export {
 } from './aggregate-dependency-graph.js';
 export { checkLayerDependencies } from './rules/check-layer-dependencies.js';
 export { checkSliceIsolation, type SliceIsolationOptions } from './rules/check-slice-isolation.js';
-export { checkPublicApi } from './rules/check-public-api.js';
+export { checkPublicApi, type PublicApiOptions } from './rules/check-public-api.js';
+export { checkCrossApi, type CrossApiOptions } from './rules/check-cross-api.js';
+export type { CrossApiPolicy } from './rules/cross-api-entry.js';
 export { checkDependencyCycles } from './rules/check-dependency-cycles.js';
 export { checkUnresolvedImports } from './rules/check-unresolved-imports.js';
 export type { Diagnostic } from './rules/diagnostic.js';

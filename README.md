@@ -119,6 +119,29 @@ console.log(files);
 
 Импорты внутри слайса проходят проверку. Правило учитывает границы слайсов в `pages`, `widgets`, `features` и `entities` и работает независимо от разрешений на межслайсовые импорты.
 
+## Адресный Public API `@x`
+
+`checkCrossApi(graph, options?)` проверяет адресацию существующих `@x`-импортов при `enabled: true`. По умолчанию проверка выключена. `allowedLayers` задаёт разрешённые слои и по умолчанию содержит `entities`. `severity` принимает `error`, `warning` (по умолчанию), `info` или `off`. `exceptions` задаёт точные пары путей файлов `{ source, target }`, для которых эта диагностика пропускается.
+
+Корректный вход принадлежит другому слайсу того же разрешённого слоя и адресован слайсу-потребителю. Поддерживаются формы `entities/song/@x/artist.ts` и `entities/song/@x/artist/index.ts` для потребителя из `entities/artist`. Расширения входов — `.ts`, `.tsx`, `.js`, `.jsx`. Проверяется разрешённый путь цели, включая импорты через алиасы.
+
+Политика публичных входов задаётся отдельно через `checkPublicApi(graph, { crossApi: { allowedLayers: ['entities'] } })`. Она признаёт корректный адресный вход Public API. Для разрешения межслайсовой зависимости используйте `allowedPairs` или `allowedLayers` в `checkSliceIsolation`.
+
+Например, так проверяется адресная связь от `entities/artist` к `entities/song`.
+
+```ts
+const crossApi = { allowedLayers: ['entities'] as const };
+const diagnostics = [
+  ...checkCrossApi(graph, { enabled: true, ...crossApi }),
+  ...checkPublicApi(graph, { crossApi }),
+  ...checkSliceIsolation(graph, {
+    allowedPairs: [{ layer: 'entities', from: 'artist', to: 'song' }],
+  }),
+];
+```
+
+Включение проверки адресации, признание входа публичным и разрешение зависимости — самостоятельные настройки. Исключение из `checkCrossApi` относится к диагностике адресации.
+
 ## Циклические зависимости
 
 `checkDependencyCycles(graph)` из `@fsd/core` выдаёт предупреждение `cycles` для каждого импорта, который входит в замкнутую цепочку. Самоимпорт тоже считается циклом. Диагностика сохраняет координаты импорта и идентификатор его ребра.
