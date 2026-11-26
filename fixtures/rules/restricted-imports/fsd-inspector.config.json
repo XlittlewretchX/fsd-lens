@@ -1,0 +1,10 @@
+{
+  "restrictedImports": [
+    {
+      "id": "payment-no-legacy-api",
+      "source": "features/payment/**",
+      "target": "shared/api/legacy/**",
+      "message": "Оплата должна использовать актуальный API."
+    }
+  ]
+}

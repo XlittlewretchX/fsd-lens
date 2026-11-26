@@ -32,3 +32,7 @@ export {
   type RuleException,
 } from './project-config.js';
 export { checkArchitecture } from './check-architecture.js';
+export {
+  checkRestrictedImports,
+  type ImportRestriction,
+} from './rules/check-restricted-imports.js';

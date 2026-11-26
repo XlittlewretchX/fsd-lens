@@ -6,6 +6,7 @@ import { checkPublicApi } from './rules/check-public-api.js';
 import { checkDependencyCycles } from './rules/check-dependency-cycles.js';
 import { checkUnresolvedImports } from './rules/check-unresolved-imports.js';
 import { checkCrossApi } from './rules/check-cross-api.js';
+import { checkRestrictedImports } from './rules/check-restricted-imports.js';
 import type { Diagnostic } from './rules/diagnostic.js';
 import { matchPathGlob } from './match-path-glob.js';
 
@@ -21,6 +22,7 @@ export function checkArchitecture(
     ['cycles', () => checkDependencyCycles(graph)],
     ['unresolved-import', () => checkUnresolvedImports(graph)],
     ['cross-api', () => checkCrossApi(graph, config.crossApi)],
+    ['restricted-imports', () => checkRestrictedImports(graph, config.restrictedImports)],
   ];
 
   return checks.flatMap(([ruleId, check]) => {

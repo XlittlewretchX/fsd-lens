@@ -19,11 +19,13 @@ describe('project configuration', () => {
       cycles: 'warning',
       'unresolved-import': 'warning',
       'cross-api': 'warning',
+      'restricted-imports': 'error',
     });
     expect(config.crossApi.enabled).toBe(false);
     expect(config.publicApi).toEqual({});
     expect(config.sliceIsolation).toEqual({ allowedLayers: [], allowedPairs: [] });
     expect(config.exceptions).toEqual([]);
+    expect(config.restrictedImports).toEqual([]);
 
     config.rules.cycles = 'off';
     expect(parseProjectConfig('{}').rules.cycles).toBe('warning');
@@ -83,6 +85,38 @@ describe('project configuration', () => {
   it('rejects JSON syntax errors and JavaScript instead of executing it', () => {
     expect(() => parseProjectConfig('{"rules":')).toThrow(SyntaxError);
     expect(() => parseProjectConfig('export default { rules: {} }')).toThrow(SyntaxError);
+  });
+
+  it.each([
+    [null, '$.restrictedImports'],
+    [[null], '$.restrictedImports[0]'],
+    [[{ source: '**', target: '**' }], '$.restrictedImports[0].id'],
+    [[{ id: 'Invalid ID', source: '**', target: '**' }], '$.restrictedImports[0].id'],
+    [[{ id: 'no-legacy', target: '**' }], '$.restrictedImports[0].source'],
+    [[{ id: 'no-legacy', source: '**' }], '$.restrictedImports[0].target'],
+    [[{ id: 'no-legacy', source: '**', target: '../outside.ts' }], '$.restrictedImports[0].target'],
+    [[{ id: 'no-legacy', source: '**/*.{ts,js}', target: '**' }], '$.restrictedImports[0].source'],
+    [
+      [{ id: 'no-legacy', source: '**', target: '**', message: '' }],
+      '$.restrictedImports[0].message',
+    ],
+    [
+      [{ id: 'no-legacy', source: '**', target: '**', message: null }],
+      '$.restrictedImports[0].message',
+    ],
+    [
+      [{ id: 'no-legacy', source: '**', target: '**', allow: true }],
+      '$.restrictedImports[0].allow',
+    ],
+    [
+      [
+        { id: 'no-legacy', source: '**', target: '**' },
+        { id: 'no-legacy', source: 'app/**', target: 'shared/**' },
+      ],
+      '$.restrictedImports[1].id',
+    ],
+  ])('rejects invalid import restrictions %j at %s', (restrictedImports, path) => {
+    expect(() => parseProjectConfig(JSON.stringify({ restrictedImports }))).toThrow(path);
   });
 
   it.each([

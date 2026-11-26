@@ -3,6 +3,7 @@ import type { SliceIsolationOptions } from './rules/check-slice-isolation.js';
 import type { PublicApiOptions } from './rules/check-public-api.js';
 import type { CrossApiOptions } from './rules/check-cross-api.js';
 import type { Diagnostic } from './rules/diagnostic.js';
+import type { ImportRestriction } from './rules/check-restricted-imports.js';
 
 export const ruleIds = [
   'layer-direction',
@@ -11,6 +12,7 @@ export const ruleIds = [
   'cycles',
   'unresolved-import',
   'cross-api',
+  'restricted-imports',
 ] as const;
 
 export type RuleId = (typeof ruleIds)[number];
@@ -28,6 +30,7 @@ export interface ProjectConfig {
   publicApi: PublicApiOptions;
   crossApi: Omit<CrossApiOptions, 'severity'>;
   exceptions: readonly RuleException[];
+  restrictedImports: readonly ImportRestriction[];
 }
 
 const slicedLayers = ['pages', 'widgets', 'features', 'entities'] as const;
@@ -101,6 +104,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
     'publicApi',
     'crossApi',
     'exceptions',
+    'restrictedImports',
   ]);
   const rules: ProjectConfig['rules'] = {
     'layer-direction': 'error',
@@ -109,6 +113,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
     cycles: 'warning',
     'unresolved-import': 'warning',
     'cross-api': 'warning',
+    'restricted-imports': 'error',
   };
   if (input.rules !== undefined) {
     const values = object(input.rules, '$.rules', ruleIds);
@@ -200,7 +205,37 @@ export function parseProjectConfig(source: string): ProjectConfig {
     return result;
   });
 
-  return { rules, sliceIsolation, publicApi, crossApi, exceptions };
+  const restrictionIds = new Set<string>();
+  const restrictedImports = array(
+    withDefault(input.restrictedImports, []),
+    '$.restrictedImports',
+    (value, path) => {
+      const restriction = object(value, path, ['id', 'source', 'target', 'message']);
+      const { id, message } = restriction;
+      if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) {
+        invalid(
+          `${path}.id`,
+          'ожидается идентификатор из строчных латинских букв, цифр и дефисов, начиная с буквы',
+        );
+      }
+      if (restrictionIds.has(id))
+        invalid(`${path}.id`, 'идентификатор ограничения должен быть уникальным');
+      restrictionIds.add(id);
+      const result: ImportRestriction = {
+        id,
+        source: pathPattern(restriction.source, `${path}.source`),
+        target: pathPattern(restriction.target, `${path}.target`),
+      };
+      if (message !== undefined) {
+        if (typeof message !== 'string' || !message.trim())
+          invalid(`${path}.message`, 'ожидается непустая строка');
+        result.message = message;
+      }
+      return result;
+    },
+  );
+
+  return { rules, sliceIsolation, publicApi, crossApi, exceptions, restrictedImports };
 }
 
 /** Reads the explicitly selected JSON configuration; missing files remain errors. */
