@@ -154,6 +154,49 @@ const diagnostics = [
 
 Проверьте путь, настройки алиасов и исключения обнаружения файлов, чтобы выяснить причину предупреждения. Статус `external` остаётся отдельной категорией, описанной в разделе разрешения импортов.
 
+## Конфигурация правил проекта
+
+`loadProjectConfig(filePath)` из `@fsd/core` читает явно выбранный JSON-файл. `parseProjectConfig(json)` проверяет строку JSON без обращения к файлам. Неизвестные поля, некорректные значения и ошибочные пути исключений отклоняются с указанием поля. JS/TS-конфигурации не исполняются. Отсутствующий файл вызывает ошибку.
+
+Пример `fsd-inspector.config.json`:
+
+```json
+{
+  "rules": {
+    "public-api": "error",
+    "cycles": "off",
+    "cross-api": "warning"
+  },
+  "sliceIsolation": {
+    "allowedLayers": ["features"],
+    "allowedPairs": [{ "layer": "entities", "from": "artist", "to": "song" }]
+  },
+  "publicApi": {
+    "crossApi": { "allowedLayers": ["entities"] }
+  },
+  "crossApi": {
+    "enabled": true,
+    "allowedLayers": ["entities"],
+    "exceptions": []
+  }
+}
+```
+
+В `rules` доступны `layer-direction`, `slice-isolation`, `public-api`, `cycles`, `unresolved-import` и `cross-api`. Для каждого можно задать `error`, `warning`, `info` или `off`. По умолчанию первые два правила имеют уровень `error`, остальные — `warning`. Проверка `cross-api` дополнительно требует `crossApi.enabled: true`, по умолчанию она выключена.
+
+`sliceIsolation` принимает разрешения для `pages`, `widgets`, `features` и `entities`. Пара `from` → `to` действует только в указанном направлении. `app` и `shared` сохраняют особое поведение без изоляции слайсов. Настройки `publicApi.crossApi` и `crossApi` независимы от этих разрешений. В `crossApi.exceptions` используются точные пары `{ "source": "entities/artist/model/artist.ts", "target": "entities/song/@x/playlist.ts" }` относительно корня исходников графа.
+
+Для применения настроек к построенному графу:
+
+```js
+import { checkArchitecture, loadProjectConfig } from './packages/core/dist/index.js';
+
+const config = await loadProjectConfig('./fsd-inspector.config.json');
+const diagnostics = checkArchitecture(graph, config);
+```
+
+`checkArchitecture(graph)` запускает правила с настройками по умолчанию. Вызов возвращает общий список диагностик, сохраняя их идентификаторы и связи с графом. Правила с уровнем `off` пропускаются. Конфигурация поддерживает точные разрешения и исключения; glob-паттерны и пользовательские правила не поддерживаются.
+
 ## Запуск веб-приложения
 
 ```bash

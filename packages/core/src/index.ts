@@ -22,3 +22,12 @@ export type { CrossApiPolicy } from './rules/cross-api-entry.js';
 export { checkDependencyCycles } from './rules/check-dependency-cycles.js';
 export { checkUnresolvedImports } from './rules/check-unresolved-imports.js';
 export type { Diagnostic } from './rules/diagnostic.js';
+export {
+  parseProjectConfig,
+  loadProjectConfig,
+  ruleIds,
+  type ProjectConfig,
+  type RuleId,
+  type RuleSeverity,
+} from './project-config.js';
+export { checkArchitecture } from './check-architecture.js';

@@ -1,0 +1,15 @@
+{
+  "rules": {
+    "cross-api": "error"
+  },
+  "sliceIsolation": {
+    "allowedPairs": [{ "layer": "entities", "from": "artist", "to": "song" }]
+  },
+  "publicApi": {
+    "crossApi": { "allowedLayers": ["entities"] }
+  },
+  "crossApi": {
+    "enabled": true,
+    "allowedLayers": ["entities"]
+  }
+}

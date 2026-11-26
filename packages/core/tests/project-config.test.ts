@@ -1,0 +1,102 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { loadProjectConfig, parseProjectConfig } from '../src/index.js';
+
+const fixture = fileURLToPath(
+  new URL('../../../fixtures/rules/cross-api/fsd-inspector.config.json', import.meta.url),
+);
+
+describe('project configuration', () => {
+  it('keeps current rule defaults and disables @x validation', () => {
+    const config = parseProjectConfig('{}');
+    expect(config.rules).toEqual({
+      'layer-direction': 'error',
+      'slice-isolation': 'error',
+      'public-api': 'warning',
+      cycles: 'warning',
+      'unresolved-import': 'warning',
+      'cross-api': 'warning',
+    });
+    expect(config.crossApi.enabled).toBe(false);
+    expect(config.publicApi).toEqual({});
+    expect(config.sliceIsolation).toEqual({ allowedLayers: [], allowedPairs: [] });
+
+    config.rules.cycles = 'off';
+    expect(parseProjectConfig('{}').rules.cycles).toBe('warning');
+  });
+
+  it('loads a project JSON file and fills omitted defaults', async () => {
+    const config = await loadProjectConfig(fixture);
+    expect(config.rules['cross-api']).toBe('error');
+    expect(config.rules['layer-direction']).toBe('error');
+    expect(config.crossApi).toEqual({ enabled: true, allowedLayers: ['entities'], exceptions: [] });
+    expect(config.sliceIsolation.allowedPairs).toEqual([
+      { layer: 'entities', from: 'artist', to: 'song' },
+    ]);
+  });
+
+  it.each([
+    ['null', '$'],
+    ['[]', '$'],
+    ['{"rule":{}}', '$.rule'],
+    ['{"rules":null}', '$.rules'],
+    ['{"rules":{"typo":"off"}}', '$.rules.typo'],
+    ['{"rules":{"cycles":false}}', '$.rules.cycles'],
+    ['{"rules":{"cycles":"warn"}}', '$.rules.cycles'],
+    ['{"sliceIsolation":null}', '$.sliceIsolation'],
+    ['{"sliceIsolation":{"allowedLayers":null}}', '$.sliceIsolation.allowedLayers'],
+    ['{"sliceIsolation":{"allowedLayers":"features"}}', '$.sliceIsolation.allowedLayers'],
+    ['{"sliceIsolation":{"allowedLayers":["shared"]}}', '$.sliceIsolation.allowedLayers[0]'],
+    [
+      '{"sliceIsolation":{"allowedPairs":[{"layer":"features","from":"cart"}]}}',
+      '$.sliceIsolation.allowedPairs[0].to',
+    ],
+    [
+      '{"sliceIsolation":{"allowedPairs":[{"layer":"features","from":"cart/model","to":"checkout"}]}}',
+      '$.sliceIsolation.allowedPairs[0].from',
+    ],
+    ['{"publicApi":null}', '$.publicApi'],
+    ['{"publicApi":{"crossApi":null}}', '$.publicApi.crossApi'],
+    ['{"publicApi":{"crossApi":{"enabled":true}}}', '$.publicApi.crossApi.enabled'],
+    ['{"crossApi":{"enabled":"true"}}', '$.crossApi.enabled'],
+    ['{"crossApi":{"enabled":null}}', '$.crossApi.enabled'],
+    ['{"crossApi":{"allowedLayers":["app"]}}', '$.crossApi.allowedLayers[0]'],
+    ['{"crossApi":{"severity":"error"}}', '$.crossApi.severity'],
+    [
+      '{"crossApi":{"exceptions":[{"source":"../outside.ts","target":"entities/song/index.ts"}]}}',
+      '$.crossApi.exceptions[0].source',
+    ],
+    [
+      '{"crossApi":{"exceptions":[{"source":"entities/artist/index.ts","target":"/absolute.ts"}]}}',
+      '$.crossApi.exceptions[0].target',
+    ],
+    ['{"__proto__":{}}', '$.__proto__'],
+  ])('rejects invalid configuration %s at %s', (source, path) => {
+    expect(() => parseProjectConfig(source)).toThrow(TypeError);
+    expect(() => parseProjectConfig(source)).toThrow(path);
+  });
+
+  it('rejects JSON syntax errors and JavaScript instead of executing it', () => {
+    expect(() => parseProjectConfig('{"rules":')).toThrow(SyntaxError);
+    expect(() => parseProjectConfig('export default { rules: {} }')).toThrow(SyntaxError);
+  });
+
+  it('preserves missing-file errors and adds the filename to validation and syntax errors', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'fsd-config-'));
+    const filename = join(directory, 'fsd-inspector.config.json');
+    try {
+      await expect(loadProjectConfig(filename)).rejects.toMatchObject({ code: 'ENOENT' });
+      await writeFile(filename, '{"rules":{"cycles":"warn"}}');
+      await expect(loadProjectConfig(filename)).rejects.toThrow(`${filename}: $.rules.cycles`);
+      await expect(loadProjectConfig(filename)).rejects.toBeInstanceOf(TypeError);
+      await writeFile(filename, '{');
+      await expect(loadProjectConfig(filename)).rejects.toThrow(filename);
+      await expect(loadProjectConfig(filename)).rejects.toBeInstanceOf(SyntaxError);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});

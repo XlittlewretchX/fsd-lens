@@ -1,0 +1,181 @@
+import { readFile } from 'node:fs/promises';
+import type { SliceIsolationOptions } from './rules/check-slice-isolation.js';
+import type { PublicApiOptions } from './rules/check-public-api.js';
+import type { CrossApiOptions } from './rules/check-cross-api.js';
+import type { Diagnostic } from './rules/diagnostic.js';
+
+export const ruleIds = [
+  'layer-direction',
+  'slice-isolation',
+  'public-api',
+  'cycles',
+  'unresolved-import',
+  'cross-api',
+] as const;
+
+export type RuleId = (typeof ruleIds)[number];
+export type RuleSeverity = Diagnostic['severity'] | 'off';
+
+export interface ProjectConfig {
+  rules: Record<RuleId, RuleSeverity>;
+  sliceIsolation: SliceIsolationOptions;
+  publicApi: PublicApiOptions;
+  crossApi: Omit<CrossApiOptions, 'severity'>;
+}
+
+const slicedLayers = ['pages', 'widgets', 'features', 'entities'] as const;
+
+function invalid(path: string, expectation: string): never {
+  throw new TypeError(`${path}: ${expectation}`);
+}
+
+function object(value: unknown, path: string, keys: readonly string[]): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return invalid(path, 'ожидается объект');
+  }
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) invalid(`${path}.${key}`, 'неизвестное поле');
+  }
+  return value as Record<string, unknown>;
+}
+
+function array<T>(value: unknown, path: string, item: (value: unknown, path: string) => T): T[] {
+  if (!Array.isArray(value)) return invalid(path, 'ожидается массив');
+  return value.map((value: unknown, index) => item(value, `${path}[${index}]`));
+}
+
+function choice<T extends string>(value: unknown, path: string, choices: readonly T[]): T {
+  const match = choices.find((candidate) => candidate === value);
+  return match ?? invalid(path, `ожидается одно из значений ${choices.join(', ')}`);
+}
+
+function relativePath(value: unknown, path: string): string {
+  if (
+    typeof value !== 'string' ||
+    /[\\\0:]/.test(value) ||
+    value.split('/').some((part) => !part.trim() || part === '.' || part === '..')
+  ) {
+    return invalid(path, 'ожидается относительный путь с разделителем / без . и ..');
+  }
+  return value;
+}
+
+function sliceName(value: unknown, path: string): string {
+  const name = relativePath(value, path);
+  if (name.includes('/')) invalid(path, 'ожидается имя одного слайса');
+  return name;
+}
+
+function withDefault(value: unknown, fallback: unknown): unknown {
+  return value === undefined ? fallback : value;
+}
+
+function allowedLayers(value: unknown, path: string) {
+  return array(value, path, (value, path) => choice(value, path, slicedLayers));
+}
+
+/** Parses strict JSON and validates all fields without executing project code. */
+export function parseProjectConfig(source: string): ProjectConfig {
+  const input = object(JSON.parse(source), '$', [
+    'rules',
+    'sliceIsolation',
+    'publicApi',
+    'crossApi',
+  ]);
+  const rules: ProjectConfig['rules'] = {
+    'layer-direction': 'error',
+    'slice-isolation': 'error',
+    'public-api': 'warning',
+    cycles: 'warning',
+    'unresolved-import': 'warning',
+    'cross-api': 'warning',
+  };
+  if (input.rules !== undefined) {
+    const values = object(input.rules, '$.rules', ruleIds);
+    for (const ruleId of ruleIds) {
+      if (values[ruleId] !== undefined) {
+        rules[ruleId] = choice(values[ruleId], `$.rules.${ruleId}`, [
+          'error',
+          'warning',
+          'info',
+          'off',
+        ]);
+      }
+    }
+  }
+
+  const isolation = object(withDefault(input.sliceIsolation, {}), '$.sliceIsolation', [
+    'allowedLayers',
+    'allowedPairs',
+  ]);
+  const sliceIsolation: SliceIsolationOptions = {
+    allowedLayers: allowedLayers(
+      withDefault(isolation.allowedLayers, []),
+      '$.sliceIsolation.allowedLayers',
+    ),
+    allowedPairs: array(
+      withDefault(isolation.allowedPairs, []),
+      '$.sliceIsolation.allowedPairs',
+      (value, path) => {
+        const pair = object(value, path, ['layer', 'from', 'to']);
+        return {
+          layer: choice(pair.layer, `${path}.layer`, slicedLayers),
+          from: sliceName(pair.from, `${path}.from`),
+          to: sliceName(pair.to, `${path}.to`),
+        };
+      },
+    ),
+  };
+
+  const publicApiInput = object(withDefault(input.publicApi, {}), '$.publicApi', ['crossApi']);
+  const publicApi: PublicApiOptions = {};
+  if (publicApiInput.crossApi !== undefined) {
+    const policy = object(publicApiInput.crossApi, '$.publicApi.crossApi', ['allowedLayers']);
+    publicApi.crossApi = {
+      allowedLayers: allowedLayers(
+        withDefault(policy.allowedLayers, ['entities']),
+        '$.publicApi.crossApi.allowedLayers',
+      ),
+    };
+  }
+
+  const crossApiInput = object(withDefault(input.crossApi, {}), '$.crossApi', [
+    'enabled',
+    'allowedLayers',
+    'exceptions',
+  ]);
+  const enabled = withDefault(crossApiInput.enabled, false);
+  if (typeof enabled !== 'boolean') invalid('$.crossApi.enabled', 'ожидается boolean');
+  const crossApi: ProjectConfig['crossApi'] = {
+    enabled,
+    allowedLayers: allowedLayers(
+      withDefault(crossApiInput.allowedLayers, ['entities']),
+      '$.crossApi.allowedLayers',
+    ),
+    exceptions: array(
+      withDefault(crossApiInput.exceptions, []),
+      '$.crossApi.exceptions',
+      (value, path) => {
+        const pair = object(value, path, ['source', 'target']);
+        return {
+          source: relativePath(pair.source, `${path}.source`),
+          target: relativePath(pair.target, `${path}.target`),
+        };
+      },
+    ),
+  };
+
+  return { rules, sliceIsolation, publicApi, crossApi };
+}
+
+/** Reads the explicitly selected JSON configuration; missing files remain errors. */
+export async function loadProjectConfig(filePath: string): Promise<ProjectConfig> {
+  const source = await readFile(filePath, 'utf8');
+  try {
+    return parseProjectConfig(source);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    const ErrorType = error instanceof SyntaxError ? SyntaxError : TypeError;
+    throw new ErrorType(`${filePath}: ${error.message}`, { cause: error });
+  }
+}
