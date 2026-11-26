@@ -1,0 +1,9 @@
+{
+  "exceptions": [
+    {
+      "rules": ["public-api"],
+      "source": "pages/cart/**",
+      "target": "features/cart/model/*.ts"
+    }
+  ]
+}

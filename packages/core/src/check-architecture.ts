@@ -7,6 +7,7 @@ import { checkDependencyCycles } from './rules/check-dependency-cycles.js';
 import { checkUnresolvedImports } from './rules/check-unresolved-imports.js';
 import { checkCrossApi } from './rules/check-cross-api.js';
 import type { Diagnostic } from './rules/diagnostic.js';
+import { matchPathGlob } from './match-path-glob.js';
 
 /** Applies project policies to existing facts without mutating the graph. */
 export function checkArchitecture(
@@ -25,6 +26,17 @@ export function checkArchitecture(
   return checks.flatMap(([ruleId, check]) => {
     const severity = config.rules[ruleId];
     if (severity === 'off') return [];
-    return check().map((diagnostic) => ({ ...diagnostic, severity }));
+    const exceptions = config.exceptions.filter((exception) => exception.rules.includes(ruleId));
+    return check()
+      .filter(
+        (diagnostic) =>
+          !exceptions.some(
+            (exception) =>
+              matchPathGlob(diagnostic.source, exception.source) &&
+              (exception.target === undefined ||
+                (diagnostic.target !== null && matchPathGlob(diagnostic.target, exception.target))),
+          ),
+      )
+      .map((diagnostic) => ({ ...diagnostic, severity }));
   });
 }

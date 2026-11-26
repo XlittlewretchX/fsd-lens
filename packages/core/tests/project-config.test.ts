@@ -23,6 +23,7 @@ describe('project configuration', () => {
     expect(config.crossApi.enabled).toBe(false);
     expect(config.publicApi).toEqual({});
     expect(config.sliceIsolation).toEqual({ allowedLayers: [], allowedPairs: [] });
+    expect(config.exceptions).toEqual([]);
 
     config.rules.cycles = 'off';
     expect(parseProjectConfig('{}').rules.cycles).toBe('warning');
@@ -82,6 +83,33 @@ describe('project configuration', () => {
   it('rejects JSON syntax errors and JavaScript instead of executing it', () => {
     expect(() => parseProjectConfig('{"rules":')).toThrow(SyntaxError);
     expect(() => parseProjectConfig('export default { rules: {} }')).toThrow(SyntaxError);
+  });
+
+  it.each([
+    [null, '$.exceptions'],
+    [[null], '$.exceptions[0]'],
+    [[{ source: '**' }], '$.exceptions[0].rules'],
+    [[{ rules: [], source: '**' }], '$.exceptions[0].rules'],
+    [[{ rules: ['typo'], source: '**' }], '$.exceptions[0].rules[0]'],
+    [[{ rules: ['cycles'] }], '$.exceptions[0].source'],
+    [[{ rules: ['cycles'], source: '/absolute.ts' }], '$.exceptions[0].source'],
+    [[{ rules: ['cycles'], source: '../outside.ts' }], '$.exceptions[0].source'],
+    [[{ rules: ['cycles'], source: '**', target: null }], '$.exceptions[0].target'],
+    [[{ rules: ['cycles'], source: '**', severity: 'off' }], '$.exceptions[0].severity'],
+    ...[
+      '!features/**',
+      'features/**file.ts',
+      'features/***/index.ts',
+      '**/*.{ts,tsx}',
+      '**/[ab].ts',
+      '**/+(a|b).ts',
+      'features\\cart\\*.ts',
+    ].map((source): [unknown, string] => [
+      [{ rules: ['cycles'], source }],
+      '$.exceptions[0].source',
+    ]),
+  ])('rejects invalid exceptions %j at %s', (exceptions, path) => {
+    expect(() => parseProjectConfig(JSON.stringify({ exceptions }))).toThrow(path);
   });
 
   it('preserves missing-file errors and adds the filename to validation and syntax errors', async () => {

@@ -29,5 +29,6 @@ export {
   type ProjectConfig,
   type RuleId,
   type RuleSeverity,
+  type RuleException,
 } from './project-config.js';
 export { checkArchitecture } from './check-architecture.js';

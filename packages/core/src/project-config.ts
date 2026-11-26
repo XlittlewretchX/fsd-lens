@@ -16,11 +16,18 @@ export const ruleIds = [
 export type RuleId = (typeof ruleIds)[number];
 export type RuleSeverity = Diagnostic['severity'] | 'off';
 
+export interface RuleException {
+  rules: readonly RuleId[];
+  source: string;
+  target?: string;
+}
+
 export interface ProjectConfig {
   rules: Record<RuleId, RuleSeverity>;
   sliceIsolation: SliceIsolationOptions;
   publicApi: PublicApiOptions;
   crossApi: Omit<CrossApiOptions, 'severity'>;
+  exceptions: readonly RuleException[];
 }
 
 const slicedLayers = ['pages', 'widgets', 'features', 'entities'] as const;
@@ -66,6 +73,18 @@ function sliceName(value: unknown, path: string): string {
   return name;
 }
 
+function pathPattern(value: unknown, path: string): string {
+  const pattern = relativePath(value, path);
+  if (
+    pattern.startsWith('!') ||
+    /[[\]{}()]/.test(pattern) ||
+    pattern.split('/').some((part) => part.includes('**') && part !== '**')
+  ) {
+    invalid(path, 'поддерживаются только *, ? и ** как отдельный сегмент пути');
+  }
+  return pattern;
+}
+
 function withDefault(value: unknown, fallback: unknown): unknown {
   return value === undefined ? fallback : value;
 }
@@ -81,6 +100,7 @@ export function parseProjectConfig(source: string): ProjectConfig {
     'sliceIsolation',
     'publicApi',
     'crossApi',
+    'exceptions',
   ]);
   const rules: ProjectConfig['rules'] = {
     'layer-direction': 'error',
@@ -165,7 +185,22 @@ export function parseProjectConfig(source: string): ProjectConfig {
     ),
   };
 
-  return { rules, sliceIsolation, publicApi, crossApi };
+  const exceptions = array(withDefault(input.exceptions, []), '$.exceptions', (value, path) => {
+    const exception = object(value, path, ['rules', 'source', 'target']);
+    const rules = array(exception.rules, `${path}.rules`, (value, path) =>
+      choice(value, path, ruleIds),
+    );
+    if (rules.length === 0) invalid(`${path}.rules`, 'укажите хотя бы одно правило');
+    const result: RuleException = {
+      rules,
+      source: pathPattern(exception.source, `${path}.source`),
+    };
+    if (exception.target !== undefined)
+      result.target = pathPattern(exception.target, `${path}.target`);
+    return result;
+  });
+
+  return { rules, sliceIsolation, publicApi, crossApi, exceptions };
 }
 
 /** Reads the explicitly selected JSON configuration; missing files remain errors. */
