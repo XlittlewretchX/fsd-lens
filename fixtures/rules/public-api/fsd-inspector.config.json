@@ -1,4 +1,5 @@
 {
+  "sourceDirectory": "src",
   "exceptions": [
     {
       "rules": ["public-api"],

@@ -64,7 +64,11 @@ importers:
         specifier: ^3.3.14
         version: 3.3.14(typescript@5.9.3)
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@fsd/parser':
+        specifier: workspace:*
+        version: link:../parser
 
   packages/parser:
     dependencies:

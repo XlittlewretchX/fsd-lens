@@ -25,6 +25,7 @@ describe('project configuration', () => {
     expect(config.publicApi).toEqual({});
     expect(config.sliceIsolation).toEqual({ allowedLayers: [], allowedPairs: [] });
     expect(config.exceptions).toEqual([]);
+    expect(config.sourceDirectory).toBe('.');
     expect(config.restrictedImports).toEqual([]);
 
     config.rules.cycles = 'off';
@@ -45,6 +46,9 @@ describe('project configuration', () => {
     ['null', '$'],
     ['[]', '$'],
     ['{"rule":{}}', '$.rule'],
+    ['{"sourceDirectory":null}', '$.sourceDirectory'],
+    ['{"sourceDirectory":"../src"}', '$.sourceDirectory'],
+    ['{"sourceDirectory":"/src"}', '$.sourceDirectory'],
     ['{"rules":null}', '$.rules'],
     ['{"rules":{"typo":"off"}}', '$.rules.typo'],
     ['{"rules":{"cycles":false}}', '$.rules.cycles'],

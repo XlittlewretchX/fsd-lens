@@ -1,4 +1,5 @@
 {
+  "sourceDirectory": "src",
   "rules": {
     "cross-api": "error"
   },

@@ -41,7 +41,7 @@ async function readOptions(root: string, configFile?: string) {
 
   const fail = (diagnostic: ts.Diagnostic): never => {
     throw new SyntaxError(
-      `${path}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')}`,
+      `${diagnostic.file?.fileName ?? path}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')}`,
     );
   };
 
@@ -55,7 +55,11 @@ async function readOptions(root: string, configFile?: string) {
       fileExists: (file) => localJson(file) !== undefined,
       readFile: (file) => {
         const canonical = localJson(file);
-        return canonical === undefined ? undefined : readFileSync(canonical, 'utf8');
+        if (canonical === undefined) return undefined;
+        const source = readFileSync(canonical, 'utf8');
+        const { error } = ts.parseConfigFileTextToJson(canonical, source);
+        if (error) fail(error);
+        return source;
       },
       onUnRecoverableConfigFileDiagnostic: fail,
     },

@@ -3,6 +3,7 @@
   "compilerOptions": {
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "customConditions": ["source"],
     "noEmit": true
   },
   "include": ["src/**/*.ts", "tests/**/*.ts"]

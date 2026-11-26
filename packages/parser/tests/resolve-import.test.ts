@@ -93,6 +93,24 @@ describe('createImportResolver', () => {
     }
   });
 
+  it.each(['tsconfig.json', 'config/base.json'])(
+    'reports JSON syntax errors in %s',
+    async (filename) => {
+      const root = await mkdtemp(join(tmpdir(), 'fsd-resolver-'));
+      try {
+        await mkdir(join(root, 'config'));
+        if (filename !== 'tsconfig.json') {
+          await writeFile(join(root, 'tsconfig.json'), '{"extends":"./config/base.json"}');
+        }
+        await writeFile(join(root, filename), '{');
+        await expect(createImportResolver(root)).rejects.toThrow(SyntaxError);
+        await expect(createImportResolver(root)).rejects.toThrow(join(root, filename));
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it('reports invalid config and rejects inheritance outside the project', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'fsd-resolver-'));
     const root = join(parent, 'project');

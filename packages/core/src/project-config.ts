@@ -25,6 +25,7 @@ export interface RuleException {
 }
 
 export interface ProjectConfig {
+  sourceDirectory: string;
   rules: Record<RuleId, RuleSeverity>;
   sliceIsolation: SliceIsolationOptions;
   publicApi: PublicApiOptions;
@@ -99,6 +100,7 @@ function allowedLayers(value: unknown, path: string) {
 /** Parses strict JSON and validates all fields without executing project code. */
 export function parseProjectConfig(source: string): ProjectConfig {
   const input = object(JSON.parse(source), '$', [
+    'sourceDirectory',
     'rules',
     'sliceIsolation',
     'publicApi',
@@ -106,6 +108,10 @@ export function parseProjectConfig(source: string): ProjectConfig {
     'exceptions',
     'restrictedImports',
   ]);
+  const sourceDirectory =
+    input.sourceDirectory === undefined || input.sourceDirectory === '.'
+      ? '.'
+      : relativePath(input.sourceDirectory, '$.sourceDirectory');
   const rules: ProjectConfig['rules'] = {
     'layer-direction': 'error',
     'slice-isolation': 'error',
@@ -235,7 +241,15 @@ export function parseProjectConfig(source: string): ProjectConfig {
     },
   );
 
-  return { rules, sliceIsolation, publicApi, crossApi, exceptions, restrictedImports };
+  return {
+    sourceDirectory,
+    rules,
+    sliceIsolation,
+    publicApi,
+    crossApi,
+    exceptions,
+    restrictedImports,
+  };
 }
 
 /** Reads the explicitly selected JSON configuration; missing files remain errors. */

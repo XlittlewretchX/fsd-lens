@@ -36,6 +36,27 @@ apps/web/src/
 
 Слайсы страниц предоставляют Public API через `index.ts`. Структура проверяется Steiger с рекомендуемыми FSD-правилами.
 
+## Анализ проекта
+
+`analyzeProject(projectDirectory, options?)` из `@fsd/core` объединяет обнаружение файлов, извлечение и разрешение импортов, классификацию FSD, построение графа и применение правил. Результат содержит `graph` и `diagnostics`, пригодные для JSON-сериализации. Исходный код и скрипты проекта не исполняются.
+
+После `pnpm build` можно выполнить анализ из Node.js:
+
+```js
+import { analyzeProject, loadProjectConfig } from './packages/core/dist/index.js';
+
+const projectDirectory = './fixtures/rules/restricted-imports';
+const config = await loadProjectConfig(`${projectDirectory}/fsd-inspector.config.json`);
+const result = await analyzeProject(projectDirectory, { config });
+console.log(JSON.stringify(result, null, 2));
+```
+
+`projectDirectory` задаёт границы проекта и место поиска `tsconfig.json`. `config.sourceDirectory` определяет каталог исходников и корень FSD-классификации внутри проекта. По умолчанию это `.`. Например, для проекта с корневым `tsconfig.json` и слоями в `src` задайте `sourceDirectory: "src"`. Без настроек правил можно передать непосредственно каталог со слоями: `await analyzeProject('./fixtures/rules/layer-direction/src')`.
+
+Анализ включает все обнаруженные исходники выбранного каталога и их транзитивные локальные зависимости внутри проекта. Посторонние исходники вне выбранного каталога не разбираются. Пути графа и диагностик отсчитываются от `sourceDirectory`; зависимости за его пределами получают пути вида `../lib/value.ts` и не классифицируются как FSD-слои. Это сохраняет реальные зависимости и циклы. `sourceDirectory` не может выходить за границы проекта или проходить через символическую ссылку.
+
+`options.tsconfig` позволяет явно выбрать JSON-конфигурацию TypeScript внутри проекта. Правила передаются в `options.config`; автоматического поиска `fsd-inspector.config.json` нет. Ошибки доступа, конфигурации и разбора Vue SFC передаются вызывающему коду. TypeScript/JavaScript разбираются для извлечения импортов без полной проверки синтаксиса и типов. Чтение исходников идёт последовательно, повторный вызов заново анализирует проект.
+
 ## Обнаружение исходных файлов
 
 Независимый Node.js-пакет `@fsd/parser` находится в `packages/parser`. Функция `discoverSourceFiles(rootDirectory)` возвращает отсортированный список относительных путей с разделителем `/` для `.ts`, `.tsx`, `.js`, `.jsx` и `.vue`. Содержимое исходников и конфигураций не читается и не исполняется.
@@ -162,6 +183,7 @@ const diagnostics = [
 
 ```json
 {
+  "sourceDirectory": "src",
   "rules": {
     "public-api": "error",
     "cycles": "off",

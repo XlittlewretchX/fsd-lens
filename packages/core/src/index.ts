@@ -33,6 +33,11 @@ export {
 } from './project-config.js';
 export { checkArchitecture } from './check-architecture.js';
 export {
+  analyzeProject,
+  type AnalyzeProjectOptions,
+  type AnalysisResult,
+} from './analyze-project.js';
+export {
   checkRestrictedImports,
   type ImportRestriction,
 } from './rules/check-restricted-imports.js';

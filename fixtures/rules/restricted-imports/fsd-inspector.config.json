@@ -1,4 +1,5 @@
 {
+  "sourceDirectory": "src",
   "restrictedImports": [
     {
       "id": "payment-no-legacy-api",
