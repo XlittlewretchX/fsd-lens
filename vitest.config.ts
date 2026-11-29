@@ -8,6 +8,6 @@ export default defineConfig({
       '@fsd/parser': fileURLToPath(new URL('./packages/parser/src/index.ts', import.meta.url)),
     },
     environment: 'node',
-    include: ['packages/*/tests/**/*.test.ts'],
+    include: ['packages/*/tests/**/*.test.ts', 'apps/api/tests/**/*.test.ts'],
   },
 });
