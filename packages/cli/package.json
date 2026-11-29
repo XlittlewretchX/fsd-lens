@@ -1,0 +1,24 @@
+{
+  "name": "@fsd/cli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "fsd-inspector": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": "^22.18.0 || >=24.0.0"
+  },
+  "dependencies": {
+    "@fsd/core": "workspace:*"
+  },
+  "scripts": {
+    "start": "node dist/bin.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  }
+}

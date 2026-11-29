@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   test: {
     alias: {
+      '@fsd/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
       '@fsd/parser': fileURLToPath(new URL('./packages/parser/src/index.ts', import.meta.url)),
     },
     environment: 'node',
