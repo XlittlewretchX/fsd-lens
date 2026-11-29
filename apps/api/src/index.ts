@@ -56,3 +56,5 @@ export async function startAnalysisServer(
     throw error;
   }
 }
+
+export type { SourceSnippet } from './source-snippet.js';

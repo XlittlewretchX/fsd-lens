@@ -1,10 +1,16 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { analyzeProject, loadProjectConfig, type AnalysisResult } from '@fsd/core';
+import {
+  analyzeProject,
+  loadProjectConfig,
+  parseProjectConfig,
+  type AnalysisResult,
+} from '@fsd/core';
+import type { SourceSnippet } from '../src/index.js';
 import { startAnalysisServer } from '../src/index.js';
 
 const cleanup: (() => Promise<unknown>)[] = [];
@@ -127,7 +133,7 @@ describe('local analysis API', () => {
     }
   });
 
-  it('does not expose a file endpoint or a way to switch projects', async () => {
+  it('does not expose arbitrary files or a way to switch projects', async () => {
     const url = await start(await project());
     expect((await fetch(`${url}/api/source?path=/etc/passwd`)).status).toBe(404);
     expect((await fetch(`${url}/api/projects`, { method: 'POST' })).status).toBe(404);
@@ -141,5 +147,150 @@ describe('local analysis API', () => {
 
   it.each([-1, 65536, 1.5, NaN])('rejects invalid port %s', async (port) => {
     await expect(startAnalysisServer('.', { port })).rejects.toThrow(TypeError);
+  });
+});
+
+async function snippetUrl(url: string) {
+  const result = (await (await fetch(`${url}/api/analysis`)).json()) as AnalysisResult;
+  return `${url}/api/analysis/source?diagnosticId=${encodeURIComponent(result.diagnostics[0].id)}`;
+}
+
+describe('diagnostic source snippets', () => {
+  it('returns bounded context and original diagnostic coordinates', async () => {
+    const root = await project();
+    const lines = Array.from({ length: 12 }, (_, index) => `// line ${index + 1}`);
+    lines[6] = 'import "./missing.js";';
+    await writeFile(join(root, 'shared/api.ts'), lines.join('\r\n'));
+    const url = await start(root);
+    const response = await fetch(await snippetUrl(url));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const snippet = (await response.json()) as SourceSnippet;
+    expect(snippet).toMatchObject({
+      source: 'shared/api.ts',
+      line: 7,
+      column: 8,
+      startLine: 4,
+      endLine: 10,
+    });
+    expect(snippet.lines).toEqual(lines.slice(3, 10));
+    expect(snippet.diagnosticId).toBeDefined();
+    expect(JSON.stringify(snippet)).not.toContain(root);
+  });
+
+  it('clips context to the file boundaries', async () => {
+    const root = await project();
+    await writeFile(join(root, 'shared/api.ts'), 'import "./missing.js";');
+    const url = await start(root);
+    const snippet = (await (await fetch(await snippetUrl(url))).json()) as SourceSnippet;
+    expect(snippet).toMatchObject({
+      line: 1,
+      startLine: 1,
+      endLine: 1,
+      lines: ['import "./missing.js";'],
+    });
+  });
+
+  it('uses whole Vue SFC coordinates with sourceDirectory', async () => {
+    const root = await project();
+    await mkdir(join(root, 'src/shared'), { recursive: true });
+    const lines = [
+      '<template><div /></template>',
+      '<script setup lang="ts">',
+      'import "./missing.js";',
+      '</script>',
+    ];
+    await writeFile(join(root, 'src/shared/Panel.vue'), lines.join('\n'));
+    const url = await start(root, { config: parseProjectConfig('{"sourceDirectory":"src"}') });
+    const snippet = (await (await fetch(await snippetUrl(url))).json()) as SourceSnippet;
+    expect(snippet).toMatchObject({ source: 'shared/Panel.vue', line: 3, lines });
+  });
+
+  it('supports dependencies outside sourceDirectory within the project', async () => {
+    const root = await project();
+    await mkdir(join(root, 'src'));
+    await writeFile(join(root, 'src/main.ts'), 'import "../shared/api.js";');
+    await writeFile(join(root, 'shared/api.ts'), 'import "./missing.js";');
+    const url = await start(root, { config: parseProjectConfig('{"sourceDirectory":"src"}') });
+    const response = await fetch(await snippetUrl(url));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      source: '../shared/api.ts',
+      lines: ['import "./missing.js";'],
+    });
+  });
+
+  it.each(['', '?path=/etc/passwd', '?diagnosticId=', '?diagnosticId=a&diagnosticId=b'])(
+    'rejects invalid parameters: %s',
+    async (query) => {
+      const url = await start(await project());
+      expect((await fetch(`${url}/api/analysis/source${query}`)).status).toBe(400);
+    },
+  );
+
+  it.each(['../.env', '/etc/passwd', '%2e%2e/secret', 'unknown'])(
+    'does not accept arbitrary paths as identifiers: %s',
+    async (id) => {
+      const url = await start(await project());
+      expect(
+        (await fetch(`${url}/api/analysis/source?diagnosticId=${encodeURIComponent(id)}`)).status,
+      ).toBe(404);
+    },
+  );
+
+  it.each([
+    'deleted',
+    'directory',
+    'oversized',
+    'moved-line',
+    'file-link',
+    'directory-link',
+  ] as const)('rejects a source that becomes %s after analysis', async (change) => {
+    const root = await project();
+    const filename = join(root, 'shared/api.ts');
+    await writeFile(filename, '// one\n// two\nimport "./missing.js";');
+    const url = await start(root);
+    const endpoint = await snippetUrl(url);
+    if (change === 'directory-link') {
+      const outside = await project();
+      await writeFile(join(outside, 'shared/api.ts'), 'PRIVATE SOURCE');
+      await rename(join(root, 'shared'), join(root, 'previous-shared'));
+      await symlink(join(outside, 'shared'), join(root, 'shared'));
+    } else {
+      await rm(filename);
+      if (change === 'directory') await mkdir(filename);
+      if (change === 'oversized') await writeFile(filename, 'x'.repeat(1024 * 1024 + 1));
+      if (change === 'moved-line') await writeFile(filename, 'export {};');
+      if (change === 'file-link') {
+        const outside = await project();
+        await writeFile(join(outside, 'shared/api.ts'), 'PRIVATE SOURCE');
+        await symlink(join(outside, 'shared/api.ts'), filename);
+      }
+    }
+    const response = await fetch(endpoint);
+    expect(response.status).toBe(409);
+    const error = JSON.stringify(await response.json());
+    expect(error).not.toContain('PRIVATE SOURCE');
+    expect(error).not.toContain(root);
+  });
+
+  it('rejects identifiers removed by reanalysis', async () => {
+    const root = await project();
+    await writeFile(join(root, 'shared/api.ts'), 'import "./missing.js";');
+    const url = await start(root);
+    const endpoint = await snippetUrl(url);
+    await writeFile(join(root, 'shared/api.ts'), 'export {};');
+    await fetch(`${url}/api/analysis`, { method: 'POST' });
+    expect((await fetch(endpoint)).status).toBe(404);
+  });
+
+  it('applies the origin restriction to source requests', async () => {
+    const root = await project();
+    await writeFile(join(root, 'shared/api.ts'), 'import "./missing.js";');
+    const url = await start(root);
+    expect(
+      (await fetch(await snippetUrl(url), { headers: { Origin: 'https://example.com' } })).status,
+    ).toBe(403);
   });
 });
