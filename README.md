@@ -38,7 +38,7 @@ apps/web/src/
 
 ## CLI
 
-`packages/cli` содержит команду `fsd-inspector analyze`. После сборки репозитория её можно запустить напрямую:
+`packages/cli` содержит команды `fsd-inspector analyze` и `fsd-inspector serve`. После сборки репозитория их можно запустить напрямую:
 
 ```bash
 pnpm build
@@ -62,13 +62,18 @@ node packages/cli/dist/bin.js --help
 
 ## Локальный REST API
 
-`apps/api` — NestJS-сервер для одного явно выбранного проекта. После `pnpm build` его можно запустить из корня репозитория:
+`serve` запускает NestJS-сервер из `apps/api` для одного явно выбранного проекта. После `pnpm build`:
 
 ```bash
-node --input-type=module -e "import { startAnalysisServer } from './apps/api/dist/index.js'; const server = await startAnalysisServer('./fixtures/rules/layer-direction/src'); console.log(server.url);"
+node packages/cli/dist/bin.js serve ./fixtures/rules/restricted-imports
+node packages/cli/dist/bin.js serve ./fixtures/imports/vue --source src --port 0
 ```
 
-Сервер слушает `http://127.0.0.1:3000`. `startAnalysisServer(projectDirectory, options?)` принимает `port` (включая `0` для свободного порта), а также `config` и `tsconfig` из API ядра. Возвращает `url` и асинхронный `close()`. Конфигурация передаётся явно, например после `loadProjectConfig(...)`; автоматического чтения настроек этим API нет. Настройки сохраняются на время работы сервера.
+Команда выводит адрес `/api/analysis`, работает до Ctrl+C или SIGTERM и освобождает порт при завершении. По умолчанию порт — `3000`; `--port 0` выбирает свободный. Найденные нарушения не останавливают сервер. При штатной остановке код завершения — `0`, при ошибке запуска (в том числе занятом порте) — `2`.
+
+`serve` использует те же `--source`, `--config` и `--tsconfig`, что и `analyze`, включая автоматическое чтение `fsd-inspector.config.json` из выбранного проекта. Настройки сохраняются до остановки сервера; для изменения JSON-конфигурации перезапустите команду. `--format` относится к `analyze`, `--port` — к `serve`. Сервер предоставляет REST API; HTML-страница по адресу `/` не обслуживается.
+
+Для программного запуска доступна функция `startAnalysisServer(projectDirectory, options?)` из `apps/api/dist/index.js`. Она принимает `port` (включая `0`), а также `config` и `tsconfig` из API ядра. Возвращает `url` и асинхронный `close()`. При таком запуске конфигурация передаётся явно, например после `loadProjectConfig(...)`; автоматического чтения настроек самой функцией нет.
 
 - `GET /api/analysis` возвращает последний успешный результат `{ graph, diagnostics }`.
 - `POST /api/analysis` повторно читает исходники выбранного проекта и возвращает обновлённый результат. Тело запроса не используется и не может менять проект или настройки.
@@ -339,11 +344,14 @@ pnpm lint
 pnpm format:check
 pnpm check:architecture
 pnpm test
+pnpm test:cli
 ```
 
 `typecheck` проверяет корневые конфигурации, TypeScript и Vue SFC. `build` запускает проверку типов перед сборкой. Lint и архитектурная проверка завершаются с ошибкой при наличии предупреждений.
 
 Vitest проверяет обнаружение файлов на проекте из `fixtures/discovery` и временных каталогах, а извлечение импортов — на исходниках TypeScript, React и Vue из `fixtures/imports`. Для тестов достаточно Node.js.
+
+`test:cli` собирает CLI и его зависимости, запускает `serve` отдельными процессами и проверяет HTTP API, конфигурацию, занятый порт и освобождение порта после SIGINT/SIGTERM. HTTP-тестам нужен доступ к временным портам на `127.0.0.1`.
 
 Для форматирования:
 

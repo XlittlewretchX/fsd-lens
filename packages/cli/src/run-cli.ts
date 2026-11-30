@@ -8,23 +8,26 @@ import {
   type ProjectConfig,
 } from '@fsd/core';
 
-interface CliIO {
+export interface CliIO {
   cwd: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
 }
 
 const help = `Использование: fsd-inspector analyze [каталог проекта] [параметры]
+               fsd-inspector serve [каталог проекта] [параметры]
 
   --source <каталог>    Корень FSD-слоёв относительно проекта
   --config <файл>       JSON-конфигурация относительно текущего каталога
   --tsconfig <файл>     Конфигурация TypeScript относительно проекта
-  --format <text|json>  Формат отчёта (по умолчанию text)
+  --format <text|json>  Формат отчёта analyze (по умолчанию text)
+  --port <число>       Порт serve (по умолчанию 3000, 0 — свободный порт)
   -h, --help           Показать справку
 
 Каталог проекта по умолчанию: текущий каталог.
 Конфигурация по умолчанию: fsd-inspector.config.json в каталоге проекта.
 Коды завершения: 0 — нет ошибок, 1 — нарушения error, 2 — ошибка запуска.
+serve работает до Ctrl+C или SIGTERM; нарушения не останавливают сервер.
 `;
 
 function terminalText(value: string): string {
@@ -60,7 +63,8 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
         source: { type: 'string' },
         config: { type: 'string' },
         tsconfig: { type: 'string' },
-        format: { type: 'string', default: 'text' },
+        format: { type: 'string' },
+        port: { type: 'string' },
       },
     });
     const [command, directory = '.'] = positionals;
@@ -68,11 +72,20 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
       io.stdout(help);
       return 0;
     }
-    if (command !== 'analyze' || positionals.length > 2) {
-      throw new TypeError('Ожидается команда analyze и не более одного каталога проекта');
+    if ((command !== 'analyze' && command !== 'serve') || positionals.length > 2) {
+      throw new TypeError('Ожидается analyze или serve и не более одного каталога проекта');
     }
-    if (values.format !== 'text' && values.format !== 'json') {
+    if (values.format !== undefined && values.format !== 'text' && values.format !== 'json') {
       throw new TypeError('--format принимает только text или json');
+    }
+    if (command === 'serve' && values.format !== undefined) {
+      throw new TypeError('--format доступен только для analyze');
+    }
+    if (command === 'analyze' && values.port !== undefined) {
+      throw new TypeError('--port доступен только для serve');
+    }
+    if (values.port !== undefined && (!/^\d+$/u.test(values.port) || Number(values.port) > 65535)) {
+      throw new TypeError('--port должен быть целым числом от 0 до 65535');
     }
     for (const option of ['config', 'source', 'tsconfig'] as const) {
       if (values[option] !== undefined && values[option].trim() === '') {
@@ -105,6 +118,18 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
         sourceDirectory: parseProjectConfig(JSON.stringify({ sourceDirectory: values.source }))
           .sourceDirectory,
       };
+    }
+    if (command === 'serve') {
+      const { serveProject } = await import('./serve-project.js');
+      return await serveProject(
+        projectDirectory,
+        {
+          config,
+          tsconfig: values.tsconfig,
+          port: values.port === undefined ? undefined : Number(values.port),
+        },
+        io,
+      );
     }
     const result = await analyzeProject(projectDirectory, { config, tsconfig: values.tsconfig });
     io.stdout(

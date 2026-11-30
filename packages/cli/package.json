@@ -14,7 +14,8 @@
     "node": "^22.18.0 || >=24.0.0"
   },
   "dependencies": {
-    "@fsd/core": "workspace:*"
+    "@fsd/core": "workspace:*",
+    "@fsd/api": "workspace:*"
   },
   "scripts": {
     "start": "node dist/bin.js",

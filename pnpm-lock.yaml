@@ -87,6 +87,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@fsd/api':
+        specifier: workspace:*
+        version: link:../../apps/api
       '@fsd/core':
         specifier: workspace:*
         version: link:../core

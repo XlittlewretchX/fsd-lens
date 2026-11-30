@@ -171,10 +171,19 @@ describe('analyze CLI', () => {
   });
 
   it.each([
-    ['serve'],
+    ['unknown'],
     ['analyze', '.', 'extra'],
     ['analyze', '--unknown'],
     ['analyze', '--format'],
+    ['analyze', '--port', '3000'],
+    ['serve', '--format', 'json'],
+    ['serve', '--port'],
+    ['serve', '--port', ''],
+    ['serve', '--port', '-1'],
+    ['serve', '--port', '65536'],
+    ['serve', '--port', '1.5'],
+    ['serve', '--port', '3e3'],
+    ['serve', '--port', 'NaN'],
     ['analyze', '--format', 'xml'],
     ['analyze', '--config', ''],
     ['analyze', '--source', ''],

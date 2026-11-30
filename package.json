@@ -18,7 +18,8 @@
     "check:architecture": "steiger apps/web/src --fail-on-warnings",
     "test": "vitest run",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:cli": "pnpm --filter @fsd/cli... build && node --test packages/cli/tests/serve-process.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
