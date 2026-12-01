@@ -1,6 +1,8 @@
 import { createApp } from 'vue';
 import App from './App.vue';
 import { router } from './router';
-import './styles/index.css';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
+import './styles/index.scss';
 
 createApp(App).use(router).mount('#app');

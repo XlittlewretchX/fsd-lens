@@ -13,6 +13,8 @@ test-results/
 AGENTS.md
 CLAUDE.md
 GEMINI.md
+DESIGN.md
+design-references/
 .codex/
 .claude/
 .cursor/

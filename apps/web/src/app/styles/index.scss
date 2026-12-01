@@ -1,0 +1,35 @@
+@use '@/shared/styles/index';
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: var(--viewport-min-width);
+  color: var(--color-text);
+  background: var(--color-background);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+  -webkit-font-smoothing: antialiased;
+}
+code {
+  font-family: var(--font-mono);
+}
+a {
+  color: var(--color-accent);
+  text-underline-offset: var(--space-1);
+}
+:focus-visible {
+  outline: var(--focus-width) solid var(--color-accent);
+  outline-offset: var(--focus-offset);
+}
+h1 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-heading);
+  font-weight: 600;
+  line-height: var(--line-height-heading);
+}
+p {
+  margin: 0 0 var(--space-4);
+}

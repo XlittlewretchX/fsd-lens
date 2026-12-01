@@ -1,23 +1,15 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { createImportResolver, discoverSourceFiles, extractImports } from '@fsd/parser';
-import {
-  buildDependencyGraph,
-  type DependencyGraph,
-  type ProjectFile,
-} from './build-dependency-graph.js';
+import { buildDependencyGraph, type ProjectFile } from './build-dependency-graph.js';
 import { checkArchitecture } from './check-architecture.js';
 import { parseProjectConfig, type ProjectConfig } from './project-config.js';
-import type { Diagnostic } from './rules/diagnostic.js';
+import type { AnalysisResult } from './contracts.js';
+export type { AnalysisResult } from './contracts.js';
 
 export interface AnalyzeProjectOptions {
   config?: ProjectConfig;
   tsconfig?: string;
-}
-
-export interface AnalysisResult {
-  graph: DependencyGraph;
-  diagnostics: Diagnostic[];
 }
 
 /** Analyzes selected sources and their local dependencies without executing project code. */

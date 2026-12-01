@@ -1,20 +1,375 @@
-<script setup lang="ts">
-const methodologyUrl = 'https://fsd.how/ru/';
-</script>
-
 <template>
-  <section aria-labelledby="home-title">
-    <h1 id="home-title">FSD Inspector</h1>
-    <p>Рабочее пространство для проектов на основе Feature-Sliced Design.</p>
-    <p class="notice">Подключение проектов и анализ пока недоступны.</p>
-    <a :href="methodologyUrl" target="_blank" rel="noopener noreferrer">
-      Документация Feature-Sliced Design ↗
-    </a>
+  <section class="report" aria-labelledby="report-title" :aria-busy="loading">
+    <header class="report__heading">
+      <div class="report__breadcrumb">
+        <ScanLine :size="15" aria-hidden="true" /><span>Анализ проекта</span
+        ><ChevronRight :size="12" aria-hidden="true" /><span class="report__current">Отчёт</span>
+      </div>
+      <h1 id="report-title" class="report__title">Отчёт об архитектуре</h1>
+      <p class="report__subtitle">Зависимости проекта и нарушения архитектурных правил</p>
+    </header>
+
+    <div v-if="loading" role="status" class="report__state">
+      <LoaderCircle class="report__spinner" :size="22" aria-hidden="true" />
+      <h2 class="report__state-title">Загружаем отчёт…</h2>
+      <p class="report__state-text">Получаем результат локального анализа.</p>
+    </div>
+    <div v-else-if="failed" role="alert" class="report__state">
+      <CircleAlert class="report__error-icon" :size="24" aria-hidden="true" />
+      <h2 class="report__state-title">Не удалось загрузить отчёт</h2>
+      <p class="report__state-text">
+        Проверьте, что локальный сервер анализа запущен, и повторите загрузку.
+      </p>
+      <button class="report__retry" type="button" @click="load">Повторить загрузку</button>
+    </div>
+
+    <template v-else-if="report">
+      <div class="report__summary">
+        <ReportSummary
+          :files="report.graph.nodes.length"
+          :edges="report.graph.edges.length"
+          :total="report.diagnostics.length"
+          :counts="counts"
+        />
+      </div>
+      <section class="report__diagnostics" aria-labelledby="diagnostics-title">
+        <header class="report__section-heading">
+          <h2 id="diagnostics-title" class="report__section-title">Нарушения и замечания</h2>
+          <span class="report__total">{{ report.diagnostics.length }}</span>
+        </header>
+        <div v-if="report.diagnostics.length === 0" class="report__state">
+          <CircleCheck class="report__success-icon" :size="28" aria-hidden="true" />
+          <h3 class="report__state-title">Нарушений по включённым правилам не найдено.</h3>
+          <p class="report__state-text">В отчёте нет диагностик для выбранных исходников.</p>
+        </div>
+        <template v-else>
+          <form class="report__toolbar" aria-label="Фильтры диагностик" @submit.prevent>
+            <span class="report__filter-label"
+              ><ListFilter :size="15" aria-hidden="true" />Фильтры</span
+            >
+            <label class="report__filter" for="report-rule"
+              ><span class="report__accessible">Правило</span
+              ><select
+                id="report-rule"
+                v-model="filters.rule"
+                class="report__select"
+                :class="{ 'report__select--active': filters.rule }"
+              >
+                <option value="">Все правила</option>
+                <option v-for="rule in rules" :key="rule" :value="rule">{{ rule }}</option>
+              </select></label
+            >
+            <label class="report__filter" for="report-layer"
+              ><span class="report__accessible">Слой источника</span
+              ><select
+                id="report-layer"
+                v-model="filters.layer"
+                class="report__select"
+                :class="{ 'report__select--active': filters.layer }"
+              >
+                <option value="">Все слои</option>
+                <option v-for="(label, layer) in layerLabels" :key="layer" :value="layer">
+                  {{ label }}
+                </option>
+              </select></label
+            >
+            <label class="report__filter" for="report-severity"
+              ><span class="report__accessible">Серьёзность</span
+              ><select
+                id="report-severity"
+                v-model="filters.severity"
+                class="report__select"
+                :class="{ 'report__select--active': filters.severity }"
+              >
+                <option value="">Все уровни</option>
+                <option
+                  v-for="(label, severity) in severityLabels"
+                  :key="severity"
+                  :value="severity"
+                >
+                  {{ label }}
+                </option>
+              </select></label
+            >
+            <button
+              type="button"
+              class="report__reset"
+              :disabled="!hasFilters"
+              @click="resetFilters"
+            >
+              <RotateCcw :size="13" aria-hidden="true" />Сбросить фильтры
+            </button>
+            <span role="status" class="report__matches"
+              >Показано {{ visible.length }} из {{ report.diagnostics.length }}</span
+            >
+          </form>
+          <div class="report__panes">
+            <div class="report__list-pane">
+              <div v-if="visible.length === 0" class="report__state">
+                <ListFilter :size="24" aria-hidden="true" />
+                <h3 class="report__state-title">Нет диагностик по выбранным фильтрам.</h3>
+                <p class="report__state-text">Измените условия или сбросьте фильтры.</p>
+                <button class="report__reset" type="button" @click="resetFilters">
+                  Сбросить фильтры
+                </button>
+              </div>
+              <DiagnosticList
+                v-else
+                :diagnostics="visible"
+                :selected-id="selected?.id"
+                @select="selectedId = $event"
+              />
+            </div>
+            <DiagnosticDetails :diagnostic="selected" />
+          </div>
+        </template>
+      </section>
+    </template>
   </section>
 </template>
 
-<style scoped>
-.notice {
-  color: var(--color-muted);
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import {
+  ScanLine,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  ListFilter,
+  RotateCcw,
+  LoaderCircle,
+} from '@lucide/vue';
+import { layerLabels, severityLabels } from '../config/report-labels';
+import { useReport, type ReportFilters } from '../model/use-report';
+import DiagnosticDetails from './DiagnosticDetails.vue';
+import DiagnosticList from './DiagnosticList.vue';
+import ReportSummary from './ReportSummary.vue';
+
+const filters = reactive<ReportFilters>({ rule: '', layer: '', severity: '' });
+const { report, loading, failed, visible, rules, counts, load, cancel } = useReport(filters);
+const selectedId = ref<string | null>(null);
+const selected = computed(
+  () => visible.value.find(({ id }) => id === selectedId.value) ?? visible.value[0] ?? null,
+);
+const hasFilters = computed(() => Boolean(filters.rule || filters.layer || filters.severity));
+function resetFilters() {
+  filters.rule = '';
+  filters.layer = '';
+  filters.severity = '';
+}
+onMounted(load);
+onUnmounted(cancel);
+</script>
+
+<style scoped lang="scss">
+.report {
+  padding: var(--space-8) var(--workspace-gutter) var(--space-6);
+  &__heading {
+    margin-bottom: var(--space-6);
+  }
+  &__breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-muted);
+    font-size: var(--font-size-small);
+    margin-bottom: var(--space-4);
+  }
+  &__current {
+    color: var(--color-text);
+  }
+  &__title {
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-heading);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.25;
+  }
+  &__subtitle {
+    color: var(--color-muted);
+    font-size: var(--font-size-label);
+    margin: 0;
+  }
+  &__summary {
+    margin-bottom: var(--space-8);
+  }
+  &__diagnostics {
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-large);
+    overflow: clip;
+    background: var(--color-surface);
+  }
+  &__section-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-5);
+    border-bottom: var(--border-width) solid var(--color-border-subtle);
+  }
+  &__section-title {
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: 600;
+  }
+  &__total {
+    font-size: var(--font-size-small);
+    color: var(--color-muted);
+    padding: 0 var(--space-2);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-small);
+    font-variant-numeric: tabular-nums;
+  }
+  &__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-5);
+    border-bottom: var(--border-width) solid var(--color-border);
+  }
+  &__filter-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-right: var(--space-2);
+    color: var(--color-muted);
+    font-size: var(--font-size-small);
+  }
+  &__filter {
+    min-width: 0;
+  }
+  &__select,
+  &__reset,
+  &__retry {
+    font: inherit;
+    font-size: var(--font-size-small);
+    min-height: var(--control-height);
+    border-radius: var(--radius-medium);
+    padding: 0 var(--space-3);
+    border: var(--border-width) solid var(--color-border);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+  &__select {
+    max-width: var(--filter-max-width);
+    cursor: pointer;
+    &--active {
+      color: var(--color-accent);
+      border-color: var(--color-accent);
+      background: var(--color-selection);
+    }
+  }
+  &__reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    background: transparent;
+    border-color: transparent;
+    cursor: pointer;
+    color: var(--color-muted);
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+  &__reset:not(:disabled):hover,
+  &__select:hover {
+    background: var(--color-surface-hover);
+    color: var(--color-text);
+  }
+  &__retry {
+    background: var(--color-button);
+    color: var(--color-button-text);
+    cursor: pointer;
+    border-color: transparent;
+    &:hover {
+      background: var(--color-button-hover);
+    }
+  }
+  &__matches {
+    margin-left: auto;
+    font-size: var(--font-size-small);
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  &__panes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+    height: max(var(--workspace-min-height), calc(100dvh - var(--workspace-chrome-height)));
+  }
+  &__list-pane {
+    overflow: auto;
+    overscroll-behavior: contain;
+    min-width: 0;
+  }
+  &__state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: var(--empty-state-height);
+    padding: var(--space-8);
+    color: var(--color-muted);
+  }
+  &__state-title {
+    color: var(--color-text);
+    font-size: var(--font-size-base);
+    font-weight: 500;
+    margin: var(--space-4) 0 var(--space-2);
+  }
+  &__state-text {
+    font-size: var(--font-size-label);
+    max-width: 48ch;
+    margin: 0 0 var(--space-4);
+  }
+  &__accessible {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  &__success-icon {
+    color: var(--color-success);
+  }
+  &__error-icon {
+    color: var(--color-error);
+  }
+  &__spinner {
+    animation: report-spin 1s linear infinite;
+  }
+  @media (max-width: 800px) {
+    &__panes {
+      grid-template-columns: minmax(0, 1fr);
+      height: auto;
+    }
+    & {
+      padding: var(--space-6) var(--space-4);
+    }
+    &__matches {
+      width: 100%;
+      margin-top: var(--space-1);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &__success-icon {
+      color: var(--color-success);
+    }
+    &__error-icon {
+      color: var(--color-error);
+    }
+    &__spinner {
+      animation: none;
+    }
+  }
+}
+@keyframes report-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

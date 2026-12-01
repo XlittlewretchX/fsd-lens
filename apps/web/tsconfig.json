@@ -5,7 +5,10 @@
     "types": ["vite/client"],
     "noEmit": true,
     "verbatimModuleSyntax": true,
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+    "customConditions": ["source"]
   },
   "include": ["src/**/*.ts", "src/**/*.vue"]
 }
