@@ -40,7 +40,116 @@ afterEach(() => {
   app?.unmount();
   app = undefined;
   container?.remove();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe('diagnostic pane resizing', () => {
+  function layout() {
+    let width = 1000;
+    let measure = () => {};
+    const disconnect = vi.fn();
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('report__panes') ? width : 0;
+    });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          measure = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    return {
+      disconnect,
+      resize(value: number) {
+        width = value;
+        measure();
+      },
+    };
+  }
+  const separator = () => container.querySelector<HTMLElement>('[role="separator"]')!;
+  const width = () => Number(separator().getAttribute('aria-valuenow'));
+  async function key(value: string) {
+    separator().dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }));
+    await nextTick();
+  }
+
+  it('resizes with the keyboard, respects both limits and resets on double click', async () => {
+    layout();
+    await show();
+    expect(width()).toBe(380);
+    expect(separator().getAttribute('aria-controls')).toBe(container.querySelector('aside')?.id);
+    await key('ArrowLeft');
+    expect(width()).toBe(404);
+    await key('ArrowRight');
+    expect(width()).toBe(380);
+    await key('Home');
+    await key('ArrowRight');
+    expect(width()).toBe(300);
+    await key('End');
+    await key('ArrowLeft');
+    expect(width()).toBe(672);
+    separator().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await nextTick();
+    expect(width()).toBe(380);
+    expect(diagnostics()).toHaveLength(4);
+  });
+
+  it('captures pointer dragging, ignores other pointers and stops on cancellation', async () => {
+    layout();
+    await show();
+    const handle = separator();
+    const capture = vi.fn();
+    const release = vi.fn();
+    handle.setPointerCapture = capture;
+    handle.releasePointerCapture = release;
+    function pointer(type: string, x: number, pointerId = 1) {
+      handle.dispatchEvent(
+        new PointerEvent(type, {
+          clientX: x,
+          pointerId,
+          isPrimary: true,
+          button: 0,
+          bubbles: true,
+        }),
+      );
+    }
+    pointer('pointerdown', 600);
+    pointer('pointermove', 450, 2);
+    await nextTick();
+    expect(width()).toBe(380);
+    pointer('pointermove', 450);
+    await nextTick();
+    expect(width()).toBe(530);
+    expect(capture).toHaveBeenCalledWith(1);
+    pointer('pointercancel', 450);
+    pointer('pointermove', 700);
+    await nextTick();
+    expect(width()).toBe(530);
+    expect(release).toHaveBeenCalledWith(1);
+    expect(container.querySelector('.report__panes--resizing')).toBeNull();
+  });
+
+  it('keeps the list usable after window resizing and disconnects on unmount', async () => {
+    const observer = layout();
+    await show();
+    await key('End');
+    observer.resize(800);
+    await nextTick();
+    expect(width()).toBe(472);
+    expect(separator().getAttribute('aria-valuemax')).toBe('472');
+    observer.resize(1000);
+    await nextTick();
+    expect(width()).toBe(672);
+    app!.unmount();
+    app = undefined;
+    expect(observer.disconnect).toHaveBeenCalledOnce();
+  });
 });
 
 function mount() {
@@ -50,9 +159,17 @@ function mount() {
   app.mount(container);
 }
 
+function stubReportFetch(fetcher: (input: string, options: RequestInit) => unknown) {
+  vi.stubGlobal('fetch', (input: string, options: RequestInit) =>
+    input.includes('/source?') || input.includes('/editor-link?')
+      ? Promise.resolve(new Response('', { status: 404 }))
+      : fetcher(input, options),
+  );
+}
+
 async function show(result = report) {
   const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(result)));
-  vi.stubGlobal('fetch', fetcher);
+  stubReportFetch(fetcher);
   mount();
   await vi.waitFor(() => expect(container.querySelector('dl')).not.toBeNull());
   return fetcher;
@@ -175,7 +292,7 @@ describe('architecture report page', () => {
 
   it('shows loading and cancels its request on unmount', async () => {
     const fetcher = vi.fn().mockImplementation(() => new Promise<Response>(() => {}));
-    vi.stubGlobal('fetch', fetcher);
+    stubReportFetch(fetcher);
     mount();
     await nextTick();
     expect(container.textContent).toContain('Загружаем отчёт');
@@ -191,13 +308,15 @@ describe('architecture report page', () => {
     if (failure === 'http') fetcher.mockResolvedValueOnce(new Response('', { status: 503 }));
     if (failure === 'json') fetcher.mockResolvedValueOnce(new Response('invalid json'));
     fetcher.mockResolvedValueOnce(new Response(JSON.stringify(report)));
-    vi.stubGlobal('fetch', fetcher);
+    stubReportFetch(fetcher);
     mount();
-    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(container.querySelector('.report__state[role="alert"]')).not.toBeNull(),
+    );
     expect(container.textContent).not.toContain('Нарушений по включённым правилам не найдено');
     container.querySelector('button')!.click();
     await vi.waitFor(() => expect(diagnostics()).toHaveLength(4));
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('.report__state[role="alert"]')).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });

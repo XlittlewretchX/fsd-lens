@@ -1,6 +1,8 @@
-import { realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { analyzeProject, type AnalysisResult, type AnalyzeProjectOptions } from '@fsd/core';
-import { readSourceSnippet } from './source-snippet.js';
+import { readSourceSnippet, resolveSourceFilename } from './source-snippet.js';
+import { createEditorLink } from './editor-link.js';
+import type { EditorId, EditorLink } from '@fsd/core/contracts';
 
 /** One selected project and the last successful result, kept only in memory. */
 export class AnalysisSession {
@@ -27,6 +29,23 @@ export class AnalysisSession {
       this.options.config?.sourceDirectory ?? '.',
       diagnostic,
     );
+  }
+
+  async editorLink(diagnosticId: string, editor: EditorId): Promise<EditorLink | null> {
+    const diagnostic = this.current().diagnostics.find(({ id }) => id === diagnosticId);
+    if (!diagnostic) return null;
+    if (!this.projectRoot) throw new Error('Project root is unavailable');
+    const filename = await resolveSourceFilename(
+      this.projectRoot,
+      this.options.config?.sourceDirectory ?? '.',
+      diagnostic,
+    );
+    if (!(await lstat(filename)).isFile()) throw new Error('Source is not a regular file');
+    return {
+      diagnosticId,
+      editor,
+      url: createEditorLink(filename, diagnostic.line, diagnostic.column, editor),
+    };
   }
 
   rerun(): Promise<AnalysisResult> {

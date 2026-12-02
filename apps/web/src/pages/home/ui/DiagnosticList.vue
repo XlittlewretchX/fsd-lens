@@ -153,7 +153,7 @@ function moveSelection(event: KeyboardEvent, step: number) {
   &__chevron {
     color: var(--color-muted);
   }
-  @media (max-width: 1100px) {
+  @container (max-width: 600px) {
     &__columns {
       grid-template-columns: 16px minmax(0, 1fr) var(--layer-column-width) 14px;
     }
@@ -170,7 +170,7 @@ function moveSelection(event: KeyboardEvent, step: number) {
       display: none;
     }
   }
-  @media (max-width: 560px) {
+  @container (max-width: 440px) {
     &__columns {
       grid-template-columns: 16px minmax(0, 1fr) 14px;
     }

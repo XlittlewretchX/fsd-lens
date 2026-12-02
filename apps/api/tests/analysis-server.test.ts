@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -291,6 +291,107 @@ describe('diagnostic source snippets', () => {
     const url = await start(root);
     expect(
       (await fetch(await snippetUrl(url), { headers: { Origin: 'https://example.com' } })).status,
+    ).toBe(403);
+  });
+});
+
+describe('editor links', () => {
+  it.each(['vscode', 'vscode-insiders', 'cursor', 'webstorm', 'idea'])(
+    'generates a %s link to the selected source position',
+    async (editor) => {
+      const root = await project();
+      const filename = 'api #?% (тест).ts';
+      await writeFile(join(root, 'shared', filename), 'import "./missing.js";');
+      const url = await start(root);
+      const result = (await (await fetch(`${url}/api/analysis`)).json()) as AnalysisResult;
+      const diagnostic = result.diagnostics[0];
+      const response = await fetch(
+        `${url}/api/analysis/editor-link?${new URLSearchParams({ diagnosticId: diagnostic.id, editor })}`,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const link = (await response.json()) as { url: string; diagnosticId: string; editor: string };
+      const uri = new URL(link.url);
+      expect(uri.protocol).toBe(`${editor}:`);
+      expect(uri.hash).toBe('');
+      if (editor === 'webstorm' || editor === 'idea') {
+        expect(uri.hostname).toBe('open');
+        expect(uri.pathname).toBe('');
+        expect(uri.searchParams.get('file')).toBe(await realpath(join(root, 'shared', filename)));
+        expect(uri.searchParams.get('line')).toBe(String(diagnostic.line));
+        expect(uri.searchParams.get('column')).toBe(String(diagnostic.column));
+        expect([...uri.searchParams.keys()]).toEqual(['file', 'line', 'column']);
+      } else {
+        expect(uri.hostname).toBe('file');
+        expect(uri.search).toBe('');
+        expect(decodeURIComponent(uri.pathname)).toContain(
+          `/shared/${filename}:${diagnostic.line}:${diagnostic.column}`,
+        );
+      }
+      expect(link).toMatchObject({ editor, diagnosticId: diagnostic.id });
+    },
+  );
+
+  it.each(['', 'javascript', 'command:run', 'sublime', 'vscode&editor=javascript'])(
+    'rejects unknown editor %s',
+    async (editor) => {
+      const url = await start(await project());
+      const response = await fetch(
+        `${url}/api/analysis/editor-link?${new URLSearchParams({ diagnosticId: 'unknown', editor })}`,
+      );
+      expect(response.status).toBe(400);
+      expect(await response.text()).not.toContain('"url"');
+    },
+  );
+
+  it('rejects arbitrary paths and missing or repeated identifiers', async () => {
+    const url = await start(await project());
+    expect((await fetch(`${url}/api/analysis/editor-link?editor=vscode`)).status).toBe(400);
+    expect(
+      (await fetch(`${url}/api/analysis/editor-link?editor=vscode&diagnosticId=a&diagnosticId=b`))
+        .status,
+    ).toBe(400);
+    expect(
+      (await fetch(`${url}/api/analysis/editor-link?editor=vscode&diagnosticId=/etc/passwd`))
+        .status,
+    ).toBe(404);
+  });
+
+  it.each(['file-link', 'directory-link', 'deleted', 'directory'])(
+    'rejects sources replaced with %s',
+    async (change) => {
+      const root = await project();
+      await writeFile(join(root, 'shared/api.ts'), 'import "./missing.js";');
+      const url = await start(root);
+      const result = (await (await fetch(`${url}/api/analysis`)).json()) as AnalysisResult;
+      if (change === 'directory-link') {
+        const outside = await project();
+        await rename(join(root, 'shared'), join(root, 'previous-shared'));
+        await symlink(join(outside, 'shared'), join(root, 'shared'));
+      } else {
+        await rm(join(root, 'shared/api.ts'));
+        if (change === 'directory') await mkdir(join(root, 'shared/api.ts'));
+        if (change === 'file-link') {
+          const outside = await project();
+          await symlink(join(outside, 'shared/api.ts'), join(root, 'shared/api.ts'));
+        }
+      }
+      const response = await fetch(
+        `${url}/api/analysis/editor-link?${new URLSearchParams({ diagnosticId: result.diagnostics[0].id, editor: 'vscode' })}`,
+      );
+      expect(response.status).toBe(409);
+      expect(await response.text()).not.toContain(root);
+    },
+  );
+
+  it('applies browser origin checks to editor links', async () => {
+    const url = await start(await project());
+    expect(
+      (
+        await fetch(`${url}/api/analysis/editor-link?editor=vscode&diagnosticId=x`, {
+          headers: { Origin: 'https://example.com' },
+        })
+      ).status,
     ).toBe(403);
   });
 });

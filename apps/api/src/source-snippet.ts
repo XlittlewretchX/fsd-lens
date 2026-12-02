@@ -3,17 +3,24 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Diagnostic } from '@fsd/core';
 
-export interface SourceSnippet {
-  diagnosticId: string;
-  source: string;
-  line: number;
-  column: number;
-  startLine: number;
-  endLine: number;
-  lines: string[];
-}
+import type { SourceSnippet } from '@fsd/core/contracts';
+export type { SourceSnippet } from '@fsd/core/contracts';
 
 const maxBytes = 1024 * 1024;
+
+export async function resolveSourceFilename(
+  projectRoot: string,
+  sourceDirectory: string,
+  diagnostic: Diagnostic,
+): Promise<string> {
+  const filename = resolve(projectRoot, sourceDirectory, diagnostic.source);
+  const path = relative(projectRoot, filename);
+  if (path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+    throw new Error('Source outside selected project');
+  }
+  if ((await realpath(filename)) !== filename) throw new Error('Symbolic links are not allowed');
+  return filename;
+}
 
 /** Reads only a known diagnostic source, bounded to the selected physical project root. */
 export async function readSourceSnippet(
@@ -21,12 +28,7 @@ export async function readSourceSnippet(
   sourceDirectory: string,
   diagnostic: Diagnostic,
 ): Promise<SourceSnippet> {
-  const filename = resolve(projectRoot, sourceDirectory, diagnostic.source);
-  const path = relative(projectRoot, filename);
-  if (path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
-    throw new Error('Source outside selected project');
-  }
-  if ((await realpath(filename)) !== filename) throw new Error('Symbolic links are not allowed');
+  const filename = await resolveSourceFilename(projectRoot, sourceDirectory, diagnostic);
   const file = await open(
     filename,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,

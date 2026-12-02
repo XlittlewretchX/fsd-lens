@@ -12,6 +12,7 @@
       </div>
       <h3 class="inspector__title">{{ diagnostic.title }}</h3>
       <p class="inspector__message">{{ diagnostic.message }}</p>
+      <SourcePreview :diagnostic-id="diagnostic.id" />
 
       <section
         v-if="diagnostic.targetLayer && diagnostic.layer !== 'unclassified'"
@@ -85,6 +86,7 @@ import { ArrowRight, CircleSlash, FileCode, MousePointer2, PanelRight } from '@l
 import type { ReportDiagnostic } from '../model/use-report';
 import { layerLabels } from '../config/report-labels';
 import DiagnosticSeverity from './DiagnosticSeverity.vue';
+import SourcePreview from './SourcePreview.vue';
 defineProps<{ diagnostic: ReportDiagnostic | null }>();
 </script>
 
@@ -94,7 +96,6 @@ defineProps<{ diagnostic: ReportDiagnostic | null }>();
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--color-inspector);
-  border-left: var(--border-width) solid var(--color-border);
   &__bar {
     position: sticky;
     top: 0;

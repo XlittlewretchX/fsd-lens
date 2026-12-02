@@ -103,7 +103,12 @@
               >Показано {{ visible.length }} из {{ report.diagnostics.length }}</span
             >
           </form>
-          <div class="report__panes">
+          <div
+            ref="panes"
+            class="report__panes"
+            :class="{ 'report__panes--resizing': drag !== null }"
+            :style="{ '--inspector-size': `${inspectorWidth}px` }"
+          >
             <div class="report__list-pane">
               <div v-if="visible.length === 0" class="report__state">
                 <ListFilter :size="24" aria-hidden="true" />
@@ -120,7 +125,27 @@
                 @select="selectedId = $event"
               />
             </div>
-            <DiagnosticDetails :diagnostic="selected" />
+            <div
+              class="report__splitter"
+              role="separator"
+              tabindex="0"
+              aria-orientation="vertical"
+              aria-labelledby="details-title"
+              aria-controls="diagnostic-details"
+              :aria-valuemin="inspectorMinWidth"
+              :aria-valuemax="inspectorMaxWidth"
+              :aria-valuenow="Math.round(inspectorWidth)"
+              :aria-valuetext="`${Math.round(inspectorWidth)} пикселей`"
+              title="Перетащите границу или используйте ← и →. Двойной щелчок сбрасывает ширину."
+              @pointerdown="startResize"
+              @pointermove="resizeInspector"
+              @pointerup="stopResize"
+              @pointercancel="stopResize"
+              @lostpointercapture="drag = null"
+              @keydown="resizeWithKeyboard"
+              @dblclick="setInspectorWidth(inspectorDefaultWidth)"
+            />
+            <DiagnosticDetails id="diagnostic-details" :diagnostic="selected" />
           </div>
         </template>
       </section>
@@ -129,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
   ScanLine,
   ChevronRight,
@@ -152,6 +177,68 @@ const selected = computed(
   () => visible.value.find(({ id }) => id === selectedId.value) ?? visible.value[0] ?? null,
 );
 const hasFilters = computed(() => Boolean(filters.rule || filters.layer || filters.severity));
+const inspectorDefaultWidth = 380;
+const inspectorMinWidth = 300;
+const panes = ref<HTMLElement | null>(null);
+const preferredInspectorWidth = ref(inspectorDefaultWidth);
+const inspectorMaxWidth = ref(inspectorDefaultWidth);
+const inspectorWidth = computed(() =>
+  Math.min(preferredInspectorWidth.value, inspectorMaxWidth.value),
+);
+const drag = ref<{ pointerId: number; x: number; width: number } | null>(null);
+function setInspectorWidth(width: number) {
+  preferredInspectorWidth.value = Math.max(
+    inspectorMinWidth,
+    Math.min(inspectorMaxWidth.value, width),
+  );
+}
+watch(panes, (element, _, onCleanup) => {
+  if (!element) return;
+  const measure = () => {
+    inspectorMaxWidth.value = Math.max(inspectorMinWidth, element.clientWidth - 328);
+  };
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(element);
+  onCleanup(() => observer.disconnect());
+});
+function startResize(event: PointerEvent) {
+  if (event.button !== 0 || !event.isPrimary) return;
+  event.preventDefault();
+  const handle = event.currentTarget as HTMLElement;
+  handle.focus();
+  handle.setPointerCapture(event.pointerId);
+  drag.value = { pointerId: event.pointerId, x: event.clientX, width: inspectorWidth.value };
+}
+function resizeInspector(event: PointerEvent) {
+  if (drag.value?.pointerId !== event.pointerId) return;
+  setInspectorWidth(drag.value.width + drag.value.x - event.clientX);
+}
+function stopResize(event: PointerEvent) {
+  if (drag.value?.pointerId !== event.pointerId) return;
+  drag.value = null;
+  (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
+}
+function resizeWithKeyboard(event: KeyboardEvent) {
+  const step = event.shiftKey ? 80 : 24;
+  switch (event.key) {
+    case 'ArrowLeft':
+      setInspectorWidth(inspectorWidth.value + step);
+      break;
+    case 'ArrowRight':
+      setInspectorWidth(inspectorWidth.value - step);
+      break;
+    case 'Home':
+      setInspectorWidth(inspectorMinWidth);
+      break;
+    case 'End':
+      setInspectorWidth(inspectorMaxWidth.value);
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+}
 function resetFilters() {
   filters.rule = '';
   filters.layer = '';
@@ -296,13 +383,51 @@ onUnmounted(cancel);
   }
   &__panes {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+    grid-template-columns: minmax(0, 1fr) var(--splitter-width) var(--inspector-size);
     height: max(var(--workspace-min-height), calc(100dvh - var(--workspace-chrome-height)));
+    &--resizing {
+      cursor: col-resize;
+      user-select: none;
+    }
   }
   &__list-pane {
+    container-type: inline-size;
     overflow: auto;
     overscroll-behavior: contain;
     min-width: 0;
+  }
+  &__splitter {
+    position: relative;
+    cursor: col-resize;
+    touch-action: none;
+    background: var(--color-inspector);
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: var(--border-width);
+      margin: auto;
+      background: var(--color-border);
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      height: var(--space-8);
+      width: var(--selection-marker-width);
+      margin: auto;
+      border-radius: var(--radius-small);
+      background: var(--color-muted);
+    }
+    &:hover::before,
+    &:focus-visible::before,
+    .report__panes--resizing &::before {
+      width: var(--selection-marker-width);
+      background: var(--color-accent);
+    }
+    &:focus-visible {
+      outline-offset: calc(-1 * var(--focus-width));
+    }
   }
   &__state {
     display: flex;
@@ -343,6 +468,9 @@ onUnmounted(cancel);
     animation: report-spin 1s linear infinite;
   }
   @media (max-width: 800px) {
+    &__splitter {
+      display: none;
+    }
     &__panes {
       grid-template-columns: minmax(0, 1fr);
       height: auto;

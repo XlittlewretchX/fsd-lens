@@ -53,11 +53,13 @@
   --workspace-chrome-height: 440px;
   --empty-state-height: 260px;
   --panel-bar-height: 40px;
-  --inspector-width: 380px;
+  --splitter-width: 8px;
   --rule-column-width: 148px;
   --layer-column-width: 72px;
   --filter-max-width: 220px;
   --selection-marker-width: 2px;
+  --source-max-height: 260px;
+  --line-number-width: 40px;
 }
 
 @media (prefers-color-scheme: dark) {
