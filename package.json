@@ -20,7 +20,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:cli": "pnpm --filter @fsd/cli... build && node --test packages/cli/tests/serve-process.test.mjs",
-    "test:e2e": "pnpm --filter @fsd/cli... build && playwright test"
+    "test:e2e": "pnpm --filter @fsd/cli... build && playwright test",
+    "pack:cli": "pnpm --filter @fsd/cli... build && node scripts/pack-cli.mjs",
+    "test:package": "pnpm pack:cli && node --test packages/cli/tests/package-install.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
