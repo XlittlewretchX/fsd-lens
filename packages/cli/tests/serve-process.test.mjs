@@ -53,7 +53,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
       assert.equal(page.status, 200);
       assert.match(page.headers.get('content-type'), /text\/html/u);
       const html = await page.text();
-      assert.match(html, /<title>FSD Inspector<\/title>/u);
+      assert.match(html, /<title>FSD Lens<\/title>/u);
       assert.doesNotMatch(html, /\/src\/app\/main\.ts|@vite\/client/u);
       const script = html.match(/<script[^>]+src="([^"]+)"/u)?.[1];
       const stylesheet = html.match(/<link[^>]+href="([^"]+\.css)"/u)?.[1];

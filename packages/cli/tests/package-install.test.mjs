@@ -57,11 +57,20 @@ test('npm archive works outside the workspace', { timeout: 180000 }, async (t) =
       ],
       options,
     );
-    const installed = join(root, 'node_modules/fsd-inspector');
-    assert.equal(await realpath(installed), (await realpath(root)) + '/node_modules/fsd-inspector');
+    const installed = join(root, 'node_modules/fsd-lens');
+    assert.equal(await realpath(installed), (await realpath(root)) + '/node_modules/fsd-lens');
     const packageJson = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
+    assert.equal(packageJson.name, 'fsd-lens');
     assert.equal(packageJson.version, manifest.version);
-    assert.equal(packageJson.bin['fsd-inspector'], './dist/bin.js');
+    assert.equal(packageJson.bin['fsd-lens'], './dist/bin.js');
+    assert.deepEqual(Object.keys(packageJson.bin), ['fsd-lens']);
+    assert.deepEqual(packageJson.repository, manifest.repository);
+    assert.equal(packageJson.homepage, manifest.homepage);
+    assert.deepEqual(packageJson.bugs, manifest.bugs);
+    assert.deepEqual(packageJson.publishConfig, {
+      access: 'public',
+      registry: 'https://registry.npmjs.org/',
+    });
     for (const name of packageJson.bundleDependencies) {
       const directory = join(installed, 'node_modules', name);
       assert.ok((await realpath(directory)).startsWith(await realpath(root)));
@@ -70,7 +79,7 @@ test('npm archive works outside the workspace', { timeout: 180000 }, async (t) =
     }
   });
 
-  const bin = join(root, 'node_modules/.bin/fsd-inspector');
+  const bin = join(root, 'node_modules/.bin/fsd-lens');
   const project = join(root, 'test project');
   await cp(join(repository, 'fixtures/rules/restricted-imports'), project, { recursive: true });
   const run = (args) => exec(process.execPath, [bin, ...args], options);
@@ -80,7 +89,7 @@ test('npm archive works outside the workspace', { timeout: 180000 }, async (t) =
     'installed analyze reads config and returns text, JSON and failure exit codes',
     async () => {
       const help = await run(['--help']);
-      assert.match(help.stdout, /fsd-inspector analyze/u);
+      assert.match(help.stdout, /fsd-lens analyze/u);
       assert.equal(help.stderr, '');
       await assert.rejects(run(['analyze', project, '--format', 'json']), (error) => {
         assert.equal(error.code, 1);
@@ -151,7 +160,7 @@ test('npm archive works outside the workspace', { timeout: 180000 }, async (t) =
       const page = await request('/');
       assert.equal(page.status, 200);
       const html = await page.text();
-      assert.match(html, /<title>FSD Inspector<\/title>/u);
+      assert.match(html, /<title>FSD Lens<\/title>/u);
       const js = html.match(/<script[^>]+src="([^"]+)"/u)?.[1];
       const css = html.match(/<link[^>]+href="([^"]+\.css)"/u)?.[1];
       assert.ok(js);

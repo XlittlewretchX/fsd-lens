@@ -57,7 +57,7 @@ describe('analyzeProject', () => {
     'applies project configuration to %s',
     async (name) => {
       const root = fixture(`rules/${name}`);
-      const config = await loadProjectConfig(join(root, 'fsd-inspector.config.json'));
+      const config = await loadProjectConfig(join(root, 'fsd-lens.config.json'));
       const result = await analyzeProject(root, { config });
       const rules = result.diagnostics.map(({ ruleId }) => ruleId);
       expect(rules).toEqual(
@@ -126,7 +126,7 @@ describe('analyzeProject', () => {
   it('does not execute source files or project configuration scripts', async () => {
     const root = await project({
       'src/app/index.ts': 'import "node:fs"; throw new Error("Must not execute");',
-      'fsd-inspector.config.js': 'throw new Error("Must not execute config");',
+      'fsd-lens.config.js': 'throw new Error("Must not execute config");',
       'package.json': '{"scripts":{"prepare":"exit 1","build":"exit 1"}}',
       'src/node_modules/ignored.ts': 'import "./missing";',
       'src/dist/ignored.ts': 'import "./missing";',

@@ -14,8 +14,8 @@ export interface CliIO {
   stderr: (text: string) => void;
 }
 
-const help = `Использование: fsd-inspector analyze [каталог проекта] [параметры]
-               fsd-inspector serve [каталог проекта] [параметры]
+const help = `Использование: fsd-lens analyze [каталог проекта] [параметры]
+               fsd-lens serve [каталог проекта] [параметры]
 
   --source <каталог>    Корень FSD-слоёв относительно проекта
   --config <файл>       JSON-конфигурация относительно текущего каталога
@@ -25,7 +25,7 @@ const help = `Использование: fsd-inspector analyze [каталог 
   -h, --help           Показать справку
 
 Каталог проекта по умолчанию: текущий каталог.
-Конфигурация по умолчанию: fsd-inspector.config.json в каталоге проекта.
+Конфигурация по умолчанию: fsd-lens.config.json в каталоге проекта.
 Коды завершения: 0 — нет ошибок, 1 — нарушения error, 2 — ошибка запуска.
 serve работает до Ctrl+C или SIGTERM; нарушения не останавливают сервер.
 serve печатает адрес локальной страницы отчёта; REST API доступен на том же порте.
@@ -97,7 +97,7 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
     const projectDirectory = resolve(io.cwd, directory);
     const configFile =
       values.config === undefined
-        ? resolve(projectDirectory, 'fsd-inspector.config.json')
+        ? resolve(projectDirectory, 'fsd-lens.config.json')
         : resolve(io.cwd, values.config);
     let config: ProjectConfig;
     try {
@@ -139,7 +139,7 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
     return result.diagnostics.some((diagnostic) => diagnostic.severity === 'error') ? 1 : 0;
   } catch (error) {
     io.stderr(
-      `fsd-inspector: ${terminalText(error instanceof Error ? error.message : String(error))}\n`,
+      `fsd-lens: ${terminalText(error instanceof Error ? error.message : String(error))}\n`,
     );
     return 2;
   }

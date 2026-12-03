@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "fsd-inspector": "./dist/bin.js"
+    "fsd-lens": "./dist/bin.js"
   },
   "files": [
     "dist"

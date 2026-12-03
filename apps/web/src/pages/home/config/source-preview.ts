@@ -14,7 +14,7 @@ export const editorLinkPrefixes: Record<EditorId, string> = {
   webstorm: 'webstorm://open?',
   idea: 'idea://open?',
 };
-export const editorPreferenceKey = 'fsd-inspector.editor';
+export const editorPreferenceKey = 'fsd-lens.editor';
 export const sourceErrorMessages: Record<number, string> = {
   404: 'Диагностика отсутствует в текущем результате. Загрузите отчёт заново.',
   409: 'Файл недоступен, изменён или превышает 1 МиБ. Повторите анализ проекта.',

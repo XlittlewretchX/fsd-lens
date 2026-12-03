@@ -1,13 +1,32 @@
 {
-  "name": "fsd-inspector",
+  "name": "fsd-lens",
   "version": "0.1.0",
   "private": true,
-  "description": "Interactive architecture analysis and visualization tool for Feature-Sliced Design projects.",
+  "description": "Local Feature-Sliced Design architecture analysis with a CLI and browser report.",
+  "keywords": [
+    "feature-sliced-design",
+    "fsd",
+    "architecture",
+    "static-analysis",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XlittlewretchX/fsd-lens.git"
+  },
+  "homepage": "https://github.com/XlittlewretchX/fsd-lens#readme",
+  "bugs": {
+    "url": "https://github.com/XlittlewretchX/fsd-lens/issues"
+  },
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": "^22.18.0 || >=24.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "dev": "pnpm --filter @fsd/web dev",

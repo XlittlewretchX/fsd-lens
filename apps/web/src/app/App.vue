@@ -4,7 +4,7 @@
     <header class="shell__header">
       <RouterLink class="shell__brand" :to="{ name: 'home' }">
         <span class="shell__mark"><Layers :size="17" aria-hidden="true" /></span>
-        FSD Inspector
+        FSD Lens
       </RouterLink>
     </header>
     <main id="main" class="shell__main" tabindex="-1"><RouterView /></main>

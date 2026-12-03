@@ -8,7 +8,7 @@ async function downloadReport(page: Page): Promise<AnalysisResult> {
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Скачать JSON', exact: true }).click();
   const download = await pending;
-  expect(download.suggestedFilename()).toBe('fsd-inspector-report.json');
+  expect(download.suggestedFilename()).toBe('fsd-lens-report.json');
   expect(await download.failure()).toBeNull();
   return JSON.parse(await readFile(await download.path(), 'utf8')) as AnalysisResult;
 }

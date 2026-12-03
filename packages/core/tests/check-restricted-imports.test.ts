@@ -118,10 +118,7 @@ describe('configured import restrictions', () => {
   it('loads the fixture configuration and applies its explanation', async () => {
     const config = await loadProjectConfig(
       fileURLToPath(
-        new URL(
-          '../../../fixtures/rules/restricted-imports/fsd-inspector.config.json',
-          import.meta.url,
-        ),
+        new URL('../../../fixtures/rules/restricted-imports/fsd-lens.config.json', import.meta.url),
       ),
     );
     expect(config.restrictedImports).toEqual([restriction]);

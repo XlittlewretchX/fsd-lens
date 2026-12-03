@@ -429,8 +429,8 @@ describe('report actions', () => {
     downloadButton().click();
     downloadButton().click();
     expect(downloads).toEqual([
-      { href: 'blob:first', filename: 'fsd-inspector-report.json' },
-      { href: 'blob:first', filename: 'fsd-inspector-report.json' },
+      { href: 'blob:first', filename: 'fsd-lens-report.json' },
+      { href: 'blob:first', filename: 'fsd-lens-report.json' },
     ]);
     expect(createUrl).toHaveBeenCalledOnce();
     const firstBlob = createUrl.mock.calls[0][0] as Blob;
@@ -442,7 +442,7 @@ describe('report actions', () => {
     expect(revokeUrl).toHaveBeenCalledWith('blob:first');
     downloadButton().click();
     expect(JSON.parse(await (createUrl.mock.calls[1][0] as Blob).text())).toEqual(cleanReport);
-    expect(downloads[2]).toEqual({ href: 'blob:second', filename: 'fsd-inspector-report.json' });
+    expect(downloads[2]).toEqual({ href: 'blob:second', filename: 'fsd-lens-report.json' });
     app!.unmount();
     app = undefined;
     expect(revokeUrl).toHaveBeenCalledWith('blob:second');

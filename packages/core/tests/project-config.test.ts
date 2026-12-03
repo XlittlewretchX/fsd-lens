@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { loadProjectConfig, parseProjectConfig } from '../src/index.js';
 
 const fixture = fileURLToPath(
-  new URL('../../../fixtures/rules/cross-api/fsd-inspector.config.json', import.meta.url),
+  new URL('../../../fixtures/rules/cross-api/fsd-lens.config.json', import.meta.url),
 );
 
 describe('project configuration', () => {
@@ -152,7 +152,7 @@ describe('project configuration', () => {
 
   it('preserves missing-file errors and adds the filename to validation and syntax errors', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'fsd-config-'));
-    const filename = join(directory, 'fsd-inspector.config.json');
+    const filename = join(directory, 'fsd-lens.config.json');
     try {
       await expect(loadProjectConfig(filename)).rejects.toMatchObject({ code: 'ENOENT' });
       await writeFile(filename, '{"rules":{"cycles":"warn"}}');

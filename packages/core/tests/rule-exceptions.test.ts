@@ -119,7 +119,7 @@ describe('rule exceptions', () => {
   it('applies the JSON fixture to an existing Public API violation', async () => {
     const config = await loadProjectConfig(
       fileURLToPath(
-        new URL('../../../fixtures/rules/public-api/fsd-inspector.config.json', import.meta.url),
+        new URL('../../../fixtures/rules/public-api/fsd-lens.config.json', import.meta.url),
       ),
     );
     const fixtureGraph = buildDependencyGraph([

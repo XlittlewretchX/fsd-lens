@@ -109,7 +109,7 @@ describe('checkArchitecture', () => {
   it('loads directional pair permissions and @x policies from a project file', async () => {
     const config = await loadProjectConfig(
       fileURLToPath(
-        new URL('../../../fixtures/rules/cross-api/fsd-inspector.config.json', import.meta.url),
+        new URL('../../../fixtures/rules/cross-api/fsd-lens.config.json', import.meta.url),
       ),
     );
     const diagnostics = checkArchitecture(crossGraph, config);

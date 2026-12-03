@@ -33,7 +33,7 @@ export async function startAnalysisServer(
     const index = await stat(resolve(webRoot, 'index.html')).catch(() => null);
     if (!index?.isFile()) {
       throw new Error(
-        'Сборка веб-интерфейса недоступна. Соберите проект или переустановите FSD Inspector',
+        'Сборка веб-интерфейса недоступна. Соберите проект или переустановите FSD Lens',
       );
     }
   }

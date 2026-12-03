@@ -106,7 +106,7 @@ describe('analyze CLI', () => {
   it('lets --source override sourceDirectory while retaining the project tsconfig', async () => {
     const root = await project({
       'tsconfig.json': '{"compilerOptions":{"baseUrl":".","paths":{"@/*":["src/*"]}}}',
-      'fsd-inspector.config.json': '{"sourceDirectory":"other","rules":{"layer-direction":"info"}}',
+      'fsd-lens.config.json': '{"sourceDirectory":"other","rules":{"layer-direction":"info"}}',
       'src/shared/api.ts': 'import "@/features/cart";',
       'src/features/cart/index.ts': 'export {};',
     });
@@ -166,7 +166,7 @@ describe('analyze CLI', () => {
   it.each([[], ['--help'], ['analyze', '-h']])('shows help for %j', async (...args) => {
     const result = await run(args);
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain('Использование: fsd-inspector analyze');
+    expect(result.stdout).toContain('Использование: fsd-lens analyze');
     expect(result.stderr).toBe('');
   });
 
@@ -193,12 +193,12 @@ describe('analyze CLI', () => {
     const result = await run(args);
     expect(result.code).toBe(2);
     expect(result.stdout).toBe('');
-    expect(result.stderr).toMatch(/^fsd-inspector: .+\n$/);
+    expect(result.stderr).toMatch(/^fsd-lens: .+\n$/);
   });
 
   it.each([
-    ['fsd-inspector.config.json', '{broken'],
-    ['fsd-inspector.config.json', '{"rules":{"cycles":"fatal"}}'],
+    ['fsd-lens.config.json', '{broken'],
+    ['fsd-lens.config.json', '{"rules":{"cycles":"fatal"}}'],
     ['tsconfig.json', '{broken'],
     ['Panel.vue', '<script setup>'],
   ])(
@@ -208,7 +208,7 @@ describe('analyze CLI', () => {
       const result = await run(['analyze', root, '--format=json']);
       expect(result.code).toBe(2);
       expect(result.stdout).toBe('');
-      expect(result.stderr).toContain('fsd-inspector:');
+      expect(result.stderr).toContain('fsd-lens:');
     },
   );
 

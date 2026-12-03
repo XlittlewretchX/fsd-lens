@@ -47,7 +47,7 @@ describe('local analysis API', () => {
 
   it('applies the chosen project configuration', async () => {
     const root = fixture('rules/restricted-imports');
-    const config = await loadProjectConfig(join(root, 'fsd-inspector.config.json'));
+    const config = await loadProjectConfig(join(root, 'fsd-lens.config.json'));
     const url = await start(root, { config });
     const result = (await (await fetch(`${url}/api/analysis`)).json()) as AnalysisResult;
     expect(result.diagnostics).toEqual([expect.objectContaining({ ruleId: 'restricted-imports' })]);
