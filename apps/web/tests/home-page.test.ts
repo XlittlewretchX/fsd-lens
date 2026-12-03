@@ -160,10 +160,13 @@ function mount() {
 }
 
 function stubReportFetch(fetcher: (input: string, options: RequestInit) => unknown) {
-  vi.stubGlobal('fetch', (input: string, options: RequestInit) =>
-    input.includes('/source?') || input.includes('/editor-link?')
-      ? Promise.resolve(new Response('', { status: 404 }))
-      : fetcher(input, options),
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string, options: RequestInit) =>
+      input.includes('/source?') || input.includes('/editor-link?')
+        ? Promise.resolve(new Response('', { status: 404 }))
+        : fetcher(input, options),
+    ),
   );
 }
 
@@ -318,5 +321,131 @@ describe('architecture report page', () => {
     await vi.waitFor(() => expect(diagnostics()).toHaveLength(4));
     expect(container.querySelector('.report__state[role="alert"]')).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('report actions', () => {
+  const rerunButton = () => container.querySelector<HTMLButtonElement>('.report__actions button')!;
+  const downloadButton = () =>
+    container.querySelector<HTMLButtonElement>('.report__actions button:last-child')!;
+
+  it('posts one reanalysis, keeps the old report visible while pending and replaces it on success', async () => {
+    const fetcher = await show();
+    let finish!: (response: Response) => void;
+    fetcher.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    rerunButton().click();
+    rerunButton().click();
+    await nextTick();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenLastCalledWith('/api/analysis', {
+      method: 'POST',
+      cache: 'no-store',
+      signal: expect.any(AbortSignal),
+    });
+    expect(diagnostics()).toHaveLength(4);
+    expect(rerunButton().disabled).toBe(true);
+    expect(downloadButton().disabled).toBe(true);
+    expect(rerunButton().textContent).toContain('Анализируем');
+    finish(Response.json(cleanReport));
+    await vi.waitFor(() => expect(container.textContent).toContain('Отчёт обновлён.'));
+    expect(container.textContent).toContain('Нарушений по включённым правилам не найдено');
+    expect(container.querySelector('dl')?.textContent).toContain(
+      `Файлы${cleanReport.graph.nodes.length}`,
+    );
+    expect(rerunButton().disabled).toBe(false);
+    expect(downloadButton().disabled).toBe(false);
+  });
+
+  it.each(['network', 'http', 'json'])(
+    'preserves filters, selection and the successful report after a %s rerun failure',
+    async (failure) => {
+      const fetcher = await show();
+      await select('Серьёзность', 'warning');
+      await vi.waitFor(() => expect(diagnostics()).toHaveLength(3));
+      const selectedButton = diagnostics()[1].querySelector('button')!;
+      selectedButton.click();
+      await nextTick();
+      const oldDetails = container.querySelector('aside h3')?.textContent;
+      if (failure === 'network') fetcher.mockRejectedValueOnce(new Error('offline'));
+      if (failure === 'http') fetcher.mockResolvedValueOnce(new Response('', { status: 503 }));
+      if (failure === 'json') fetcher.mockResolvedValueOnce(new Response('broken json'));
+      rerunButton().click();
+      await vi.waitFor(() =>
+        expect(container.querySelector('.report__notice[role="alert"]')).not.toBeNull(),
+      );
+      expect(diagnostics()).toHaveLength(3);
+      expect(container.querySelector('aside h3')?.textContent).toBe(oldDetails);
+      expect(selectedButton.getAttribute('aria-pressed')).toBe('true');
+      expect(container.querySelector<HTMLSelectElement>('#report-severity')?.value).toBe('warning');
+      expect(downloadButton().disabled).toBe(false);
+      fetcher.mockResolvedValueOnce(Response.json(cleanReport));
+      rerunButton().click();
+      await vi.waitFor(() => expect(container.textContent).toContain('Отчёт обновлён.'));
+      expect(container.querySelector('.report__notice[role="alert"]')).toBeNull();
+    },
+  );
+
+  it('reloads the code preview even when the diagnostic identifier remains unchanged', async () => {
+    const fetcher = await show();
+    const sourceCalls = () =>
+      vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/source?')).length;
+    await vi.waitFor(() => expect(sourceCalls()).toBe(1));
+    fetcher.mockResolvedValueOnce(Response.json(report));
+    rerunButton().click();
+    await vi.waitFor(() => expect(sourceCalls()).toBe(2));
+    expect(container.querySelector('aside h3')?.textContent).toBe(report.diagnostics[0].title);
+  });
+
+  it('cancels the pending POST when the page unmounts', async () => {
+    const fetcher = await show();
+    fetcher.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    rerunButton().click();
+    const signal = fetcher.mock.calls[1][1].signal as AbortSignal;
+    app!.unmount();
+    app = undefined;
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('downloads the complete latest successful report independently of filters and releases object URLs', async () => {
+    const createUrl = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:first')
+      .mockReturnValueOnce('blob:second');
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const downloads: { href: string; filename: string }[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloads.push({ href: this.getAttribute('href')!, filename: this.download });
+    });
+    const fetcher = await show();
+    await select('Серьёзность', 'error');
+    await vi.waitFor(() => expect(diagnostics()).toHaveLength(1));
+    downloadButton().click();
+    downloadButton().click();
+    expect(downloads).toEqual([
+      { href: 'blob:first', filename: 'fsd-inspector-report.json' },
+      { href: 'blob:first', filename: 'fsd-inspector-report.json' },
+    ]);
+    expect(createUrl).toHaveBeenCalledOnce();
+    const firstBlob = createUrl.mock.calls[0][0] as Blob;
+    expect(firstBlob.type).toBe('application/json;charset=utf-8');
+    expect(JSON.parse(await firstBlob.text())).toEqual(report);
+    fetcher.mockResolvedValueOnce(Response.json(cleanReport));
+    rerunButton().click();
+    await vi.waitFor(() => expect(container.textContent).toContain('Отчёт обновлён.'));
+    expect(revokeUrl).toHaveBeenCalledWith('blob:first');
+    downloadButton().click();
+    expect(JSON.parse(await (createUrl.mock.calls[1][0] as Blob).text())).toEqual(cleanReport);
+    expect(downloads[2]).toEqual({ href: 'blob:second', filename: 'fsd-inspector-report.json' });
+    app!.unmount();
+    app = undefined;
+    expect(revokeUrl).toHaveBeenCalledWith('blob:second');
+    expect(container.querySelector('a[download]')).toBeNull();
   });
 });

@@ -5,8 +5,40 @@
         <ScanLine :size="15" aria-hidden="true" /><span>Анализ проекта</span
         ><ChevronRight :size="12" aria-hidden="true" /><span class="report__current">Отчёт</span>
       </div>
-      <h1 id="report-title" class="report__title">Отчёт об архитектуре</h1>
-      <p class="report__subtitle">Зависимости проекта и нарушения архитектурных правил</p>
+      <div class="report__intro">
+        <div>
+          <h1 id="report-title" class="report__title">Отчёт об архитектуре</h1>
+          <p class="report__subtitle">Зависимости проекта и нарушения архитектурных правил</p>
+        </div>
+        <div v-if="report" class="report__actions" aria-label="Действия с отчётом">
+          <button
+            type="button"
+            class="report__action report__action--primary"
+            :disabled="rerunning"
+            :aria-busy="rerunning"
+            @click="rerun"
+          >
+            <RotateCcw :size="14" :class="{ report__spinner: rerunning }" aria-hidden="true" />
+            {{ rerunning ? 'Анализируем…' : 'Повторить анализ' }}
+          </button>
+          <button
+            type="button"
+            class="report__action"
+            :disabled="rerunning"
+            title="Скачать полный отчёт без учёта фильтров"
+            @click="downloadJson"
+          >
+            <Download :size="14" aria-hidden="true" />Скачать JSON
+          </button>
+        </div>
+      </div>
+      <p v-if="rerunFailed" class="report__notice report__notice--error" role="alert">
+        Не удалось повторить анализ. Проверьте локальный сервер и доступ к проекту. Показан
+        последний успешный отчёт.
+      </p>
+      <p v-else-if="revision > 0 && !rerunning" class="report__notice" role="status">
+        Отчёт обновлён.
+      </p>
     </header>
 
     <div v-if="loading" role="status" class="report__state">
@@ -145,7 +177,7 @@
               @keydown="resizeWithKeyboard"
               @dblclick="setInspectorWidth(inspectorDefaultWidth)"
             />
-            <DiagnosticDetails id="diagnostic-details" :diagnostic="selected" />
+            <DiagnosticDetails id="diagnostic-details" :key="revision" :diagnostic="selected" />
           </div>
         </template>
       </section>
@@ -163,15 +195,48 @@ import {
   ListFilter,
   RotateCcw,
   LoaderCircle,
+  Download,
 } from '@lucide/vue';
-import { layerLabels, severityLabels } from '../config/report-labels';
+import { layerLabels, severityLabels, reportDownloadFilename } from '../config/report-labels';
 import { useReport, type ReportFilters } from '../model/use-report';
 import DiagnosticDetails from './DiagnosticDetails.vue';
 import DiagnosticList from './DiagnosticList.vue';
 import ReportSummary from './ReportSummary.vue';
 
 const filters = reactive<ReportFilters>({ rule: '', layer: '', severity: '' });
-const { report, loading, failed, visible, rules, counts, load, cancel } = useReport(filters);
+const {
+  report,
+  loading,
+  failed,
+  rerunning,
+  rerunFailed,
+  revision,
+  visible,
+  rules,
+  counts,
+  load,
+  rerun,
+  reportJson,
+  cancel,
+} = useReport(filters);
+let downloadUrl: string | null = null;
+function clearDownload() {
+  if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+  downloadUrl = null;
+}
+function downloadJson() {
+  if (rerunning.value) return;
+  const json = reportJson();
+  if (json === null) return;
+  downloadUrl ??= URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = downloadUrl;
+  link.download = reportDownloadFilename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+watch(report, clearDownload);
 const selectedId = ref<string | null>(null);
 const selected = computed(
   () => visible.value.find(({ id }) => id === selectedId.value) ?? visible.value[0] ?? null,
@@ -245,7 +310,10 @@ function resetFilters() {
   filters.severity = '';
 }
 onMounted(load);
-onUnmounted(cancel);
+onUnmounted(() => {
+  cancel();
+  clearDownload();
+});
 </script>
 
 <style scoped lang="scss">
@@ -253,6 +321,56 @@ onUnmounted(cancel);
   padding: var(--space-8) var(--workspace-gutter) var(--space-6);
   &__heading {
     margin-bottom: var(--space-6);
+  }
+  &__intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  &__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    height: var(--control-height);
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-small);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-medium);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    cursor: pointer;
+    &:not(:disabled):hover {
+      background: var(--color-surface-hover);
+    }
+    &--primary {
+      background: var(--color-button);
+      color: var(--color-button-text);
+      border-color: transparent;
+      &:not(:disabled):hover {
+        background: var(--color-button-hover);
+      }
+    }
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+  &__notice {
+    margin: var(--space-3) 0 0;
+    font-size: var(--font-size-small);
+    color: var(--color-muted);
+    &--error {
+      color: var(--color-error);
+    }
   }
   &__breadcrumb {
     display: flex;

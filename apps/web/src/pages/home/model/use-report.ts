@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef } from 'vue';
 import type { AnalysisResult, Diagnostic, FsdLayer } from '@fsd/core/contracts';
-import { loadReport } from '../api/load-report';
+import { loadReport, rerunReport } from '../api/load-report';
 
 export type ReportDiagnostic = Diagnostic & {
   layer: FsdLayer | 'unclassified';
@@ -17,21 +17,48 @@ export function useReport(filters: Readonly<ReportFilters>) {
   const report = shallowRef<AnalysisResult | null>(null);
   const loading = ref(false);
   const failed = ref(false);
+  const rerunning = ref(false);
+  const rerunFailed = ref(false);
+  const revision = ref(0);
   let controller: AbortController | undefined;
 
   async function load() {
-    if (loading.value) return;
+    if (loading.value || rerunning.value) return;
     controller = new AbortController();
     const signal = controller.signal;
     loading.value = true;
     failed.value = false;
     try {
-      report.value = await loadReport(signal);
+      const result = await loadReport(signal);
+      if (!signal.aborted) report.value = result;
     } catch {
       if (!signal.aborted) failed.value = true;
     } finally {
       if (!signal.aborted) loading.value = false;
     }
+  }
+
+  async function rerun() {
+    if (!report.value || loading.value || rerunning.value) return;
+    controller = new AbortController();
+    const signal = controller.signal;
+    rerunning.value = true;
+    rerunFailed.value = false;
+    try {
+      const result = await rerunReport(signal);
+      if (!signal.aborted) {
+        report.value = result;
+        revision.value++;
+      }
+    } catch {
+      if (!signal.aborted) rerunFailed.value = true;
+    } finally {
+      if (!signal.aborted) rerunning.value = false;
+    }
+  }
+
+  function reportJson(): string | null {
+    return report.value ? `${JSON.stringify(report.value, null, 2)}\n` : null;
   }
 
   const rows = computed<ReportDiagnostic[]>(() => {
@@ -62,5 +89,19 @@ export function useReport(filters: Readonly<ReportFilters>) {
     controller?.abort();
   }
 
-  return { report, loading, failed, visible, rules, counts, load, cancel };
+  return {
+    report,
+    loading,
+    failed,
+    rerunning,
+    rerunFailed,
+    revision,
+    visible,
+    rules,
+    counts,
+    load,
+    rerun,
+    reportJson,
+    cancel,
+  };
 }
