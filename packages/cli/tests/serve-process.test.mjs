@@ -14,7 +14,10 @@ const fixture = fileURLToPath(
 );
 
 function launch(t, args) {
-  const child = spawn(process.execPath, [bin, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [bin, ...args], {
+    cwd: fixture,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   const exited = once(child, 'close');
   let stdout = '';
   let stderr = '';
@@ -24,7 +27,7 @@ function launch(t, args) {
   });
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
     stdout += chunk;
-    const match = stdout.match(/^(http:\/\/127\.0\.0\.1:\d+)\/api\/analysis\n/u);
+    const match = stdout.match(/^(http:\/\/127\.0\.0\.1:\d+)\/\n/u);
     if (match) ready(match[1]);
   });
   child.stderr.setEncoding('utf8').on('data', (chunk) => {
@@ -46,6 +49,22 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
       const server = launch(t, ['serve', fixture, '--port', '0']);
       const url = await server.url;
       assert.ok(url, server.stderr());
+      const page = await globalThis.fetch(`${url}/`);
+      assert.equal(page.status, 200);
+      assert.match(page.headers.get('content-type'), /text\/html/u);
+      const html = await page.text();
+      assert.match(html, /<title>FSD Inspector<\/title>/u);
+      assert.doesNotMatch(html, /\/src\/app\/main\.ts|@vite\/client/u);
+      const script = html.match(/<script[^>]+src="([^"]+)"/u)?.[1];
+      const stylesheet = html.match(/<link[^>]+href="([^"]+\.css)"/u)?.[1];
+      assert.ok(script);
+      assert.ok(stylesheet);
+      for (const asset of [script, stylesheet, '/favicon.svg']) {
+        const resource = await globalThis.fetch(`${url}${asset}`);
+        assert.equal(resource.status, 200, asset);
+        assert.equal(resource.headers.get('x-content-type-options'), 'nosniff');
+        assert.ok((await resource.text()).length > 0);
+      }
       const response = await globalThis.fetch(`${url}/api/analysis`);
       assert.equal(response.status, 200);
       const result = await response.json();

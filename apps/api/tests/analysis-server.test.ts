@@ -150,6 +150,123 @@ describe('local analysis API', () => {
   });
 });
 
+describe('bundled report serving', () => {
+  async function bundle() {
+    const root = await mkdtemp(join(tmpdir(), 'fsd-web-'));
+    cleanup.push(() => rm(root, { recursive: true, force: true }));
+    const web = join(root, 'web');
+    await mkdir(join(web, 'assets'), { recursive: true });
+    await writeFile(join(web, 'index.html'), '<!doctype html><title>Report fixture</title>');
+    await writeFile(join(web, 'assets/app.js'), 'export const report = true;');
+    await writeFile(join(web, 'assets/app.css'), 'body { margin: 0; }');
+    return web;
+  }
+
+  it('serves HTML, JavaScript and CSS on the API port without exposing project files', async () => {
+    const root = await project();
+    await writeFile(join(root, 'secret.txt'), 'private project contents');
+    const url = await start(root, { webDirectory: await bundle() });
+    for (const [path, contentType] of [
+      ['/', 'text/html'],
+      ['/assets/app.js', 'javascript'],
+      ['/assets/app.css', 'text/css'],
+    ]) {
+      const response = await fetch(`${url}${path}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain(contentType);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+    expect((await fetch(`${url}/api/analysis`)).status).toBe(200);
+    expect(
+      (await fetch(`${url}/api/analysis`, { method: 'POST', headers: { origin: url } })).status,
+    ).toBe(200);
+    for (const path of [
+      '/secret.txt',
+      '/shared/api.ts',
+      '/assets/missing.js',
+      '/api/missing',
+      '/unknown-page',
+    ]) {
+      const response = await fetch(`${url}${path}`);
+      expect(response.status).toBe(404);
+      expect(response.headers.get('content-type')).toContain('application/json');
+      expect(await response.text()).not.toContain('private project contents');
+    }
+    expect((await fetch(url, { method: 'POST' })).status).toBe(404);
+  });
+
+  it('applies Host, Origin and fetch metadata checks to static files too', async () => {
+    const url = await start(await project(), { webDirectory: await bundle() });
+    for (const path of ['/', '/assets/app.js']) {
+      for (const headers of [
+        { Origin: 'https://foreign.example' },
+        { 'Sec-Fetch-Site': 'cross-site' },
+        { Host: 'attacker.example' },
+      ]) {
+        const response = await new Promise<{ status?: number; text: string }>((resolve, reject) => {
+          const req = request(`${url}${path}`, { headers }, (res) => {
+            let text = '';
+            res.setEncoding('utf8').on('data', (chunk) => {
+              text += chunk;
+            });
+            res.on('end', () => resolve({ status: res.statusCode, text }));
+          });
+          req.on('error', reject);
+          req.end();
+        });
+        expect(response.status).toBe(403);
+        expect(response.text).not.toContain('Report fixture');
+        expect(response.text).not.toContain('export const report');
+      }
+    }
+  });
+
+  it('does not expose dotfiles, directory listings or paths outside the bundle', async () => {
+    const webDirectory = await bundle();
+    await writeFile(join(webDirectory, '..', 'secret.txt'), 'outside-bundle-secret');
+    await writeFile(join(webDirectory, '.env'), 'secret-token');
+    await mkdir(join(webDirectory, '.git'));
+    await writeFile(join(webDirectory, '.git/config'), 'private git config');
+    const url = await start(await project(), { webDirectory });
+    for (const path of [
+      '/.env',
+      '/.git/config',
+      '/assets/',
+      '/assets/%2e%2e/%2e%2e/secret.txt',
+      '/%2e%2e%2fsecret.txt',
+    ]) {
+      const response = await new Promise<{ status?: number; text: string }>((resolve, reject) => {
+        const req = request(url, { path }, (res) => {
+          let text = '';
+          res.setEncoding('utf8').on('data', (chunk) => {
+            text += chunk;
+          });
+          res.on('end', () => resolve({ status: res.statusCode, text }));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+      expect([400, 403, 404]).toContain(response.status);
+      expect(response.text).not.toContain('secret-token');
+      expect(response.text).not.toContain('private git config');
+      expect(response.text).not.toContain('outside-bundle-secret');
+      expect(response.text).not.toContain('Report fixture');
+    }
+  });
+
+  it('fails before listening if the requested bundle is absent or has no HTML entry', async () => {
+    const root = await project();
+    await expect(start(root, { webDirectory: join(root, 'missing') })).rejects.toThrow(
+      'Сборка веб-интерфейса недоступна',
+    );
+    await mkdir(join(root, 'index.html'));
+    await expect(start(root, { webDirectory: root })).rejects.toThrow(
+      'Сборка веб-интерфейса недоступна',
+    );
+  });
+});
+
 async function snippetUrl(url: string) {
   const result = (await (await fetch(`${url}/api/analysis`)).json()) as AnalysisResult;
   return `${url}/api/analysis/source?diagnosticId=${encodeURIComponent(result.diagnostics[0].id)}`;

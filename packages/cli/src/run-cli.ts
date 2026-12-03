@@ -28,6 +28,7 @@ const help = `Использование: fsd-inspector analyze [каталог 
 Конфигурация по умолчанию: fsd-inspector.config.json в каталоге проекта.
 Коды завершения: 0 — нет ошибок, 1 — нарушения error, 2 — ошибка запуска.
 serve работает до Ctrl+C или SIGTERM; нарушения не останавливают сервер.
+serve печатает адрес локальной страницы отчёта; REST API доступен на том же порте.
 `;
 
 function terminalText(value: string): string {

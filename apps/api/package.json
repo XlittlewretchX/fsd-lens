@@ -23,7 +23,10 @@
     "rxjs": "^7.8.2"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-web.mjs",
     "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@fsd/web": "workspace:*"
   }
 }
