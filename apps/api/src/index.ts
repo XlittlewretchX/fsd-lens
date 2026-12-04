@@ -7,6 +7,8 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+// The Nest 11 root export also loads unused Multer code with an undeclared rxjs dependency under PnP.
+import { ExpressAdapter } from '@nestjs/platform-express/adapters/express-adapter.js';
 import type { AnalyzeProjectOptions } from '@fsd/core';
 import { AnalysisController } from './analysis.controller.js';
 import { AnalysisSession } from './analysis-session.js';
@@ -46,11 +48,15 @@ export async function startAnalysisServer(
   })
   class AnalysisModule {}
 
-  const app = await NestFactory.create<NestExpressApplication>(AnalysisModule, {
-    logger: false,
-    bodyParser: false,
-    abortOnError: false,
-  });
+  const app = await NestFactory.create<NestExpressApplication>(
+    AnalysisModule,
+    new ExpressAdapter(),
+    {
+      logger: false,
+      bodyParser: false,
+      abortOnError: false,
+    },
+  );
   let origin: string;
   app.use((request: IncomingMessage, response: ServerResponse, next: () => void) => {
     if (
