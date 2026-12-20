@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { initProject } from './init-project.js';
 import {
   analyzeProject,
   loadProjectConfig,
@@ -16,6 +17,7 @@ export interface CliIO {
 
 const help = `Использование: fsd-lens analyze [каталог проекта] [параметры]
                fsd-lens serve [каталог проекта] [параметры]
+               fsd-lens init [каталог проекта] [--source <каталог>]
 
   --source <каталог>    Корень FSD-слоёв относительно проекта
   --config <файл>       JSON-конфигурация относительно текущего каталога
@@ -26,6 +28,7 @@ const help = `Использование: fsd-lens analyze [каталог пр�
 
 Каталог проекта по умолчанию: текущий каталог.
 Конфигурация по умолчанию: fsd-lens.config.json в каталоге проекта.
+init создаёт конфигурацию без перезаписи. По умолчанию выбирает src, если он есть, иначе корень проекта.
 Коды завершения: 0 — нет ошибок, 1 — нарушения error, 2 — ошибка запуска.
 serve работает до Ctrl+C или SIGTERM; нарушения не останавливают сервер.
 serve печатает адрес локальной страницы отчёта; REST API доступен на том же порте.
@@ -73,8 +76,16 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
       io.stdout(help);
       return 0;
     }
-    if ((command !== 'analyze' && command !== 'serve') || positionals.length > 2) {
-      throw new TypeError('Ожидается analyze или serve и не более одного каталога проекта');
+    if (positionals.length > 2 || !['analyze', 'serve', 'init'].includes(command)) {
+      throw new TypeError('Ожидается analyze, serve или init и не более одного каталога проекта');
+    }
+    const projectDirectory = resolve(io.cwd, directory);
+    if (command === 'init') {
+      for (const option of ['config', 'tsconfig', 'format', 'port'] as const) {
+        if (values[option] !== undefined) throw new TypeError(`--${option} недоступен для init`);
+      }
+      io.stdout(await initProject(projectDirectory, values.source));
+      return 0;
     }
     if (values.format !== undefined && values.format !== 'text' && values.format !== 'json') {
       throw new TypeError('--format принимает только text или json');
@@ -94,7 +105,6 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
       }
     }
 
-    const projectDirectory = resolve(io.cwd, directory);
     const configFile =
       values.config === undefined
         ? resolve(projectDirectory, 'fsd-lens.config.json')

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +44,65 @@ afterEach(async () => {
   await Promise.all(
     temporaryDirectories.splice(0).map((path) => rm(path, { recursive: true, force: true })),
   );
+});
+
+describe('init CLI', () => {
+  const filename = 'fsd-lens.config.json';
+
+  it('creates a minimal config that analyze uses without --source', async () => {
+    const root = await project({
+      'src/shared/api.ts': 'import "../features/cart";',
+      'src/features/cart/index.ts': 'export {};',
+      'other.ts': 'export {};',
+    });
+    expect((await run(['init'], root)).code).toBe(0);
+    const result = await run(['analyze', '--format=json'], root);
+    expect(result.code).toBe(1);
+    expect(report(result.stdout).graph.nodes).toHaveLength(2);
+    expect(report(result.stdout).diagnostics[0].ruleId).toBe('layer-direction');
+  });
+
+  it('uses the root without src and resolves explicit sources from the selected project', async () => {
+    const root = await project({ 'client/ui/app/main.ts': 'export {};' });
+    expect((await run(['init'], root)).code).toBe(0);
+    expect(JSON.parse(await readFile(join(root, filename), 'utf8'))).toEqual({
+      sourceDirectory: '.',
+    });
+    expect((await run(['init', 'client', '--source', 'ui'], root)).code).toBe(0);
+    expect(JSON.parse(await readFile(join(root, 'client', filename), 'utf8'))).toEqual({
+      sourceDirectory: 'ui',
+    });
+  });
+
+  it('preserves custom rules and reports conflicting options', async () => {
+    const json = '{"rules":{"cycles":"error"}}';
+    const root = await project({ [filename]: json });
+    expect((await run(['init'], root)).code).toBe(0);
+    expect((await run(['init', '--source', 'src'], root)).code).toBe(2);
+    expect(await readFile(join(root, filename), 'utf8')).toBe(json);
+  });
+
+  it('never follows a configuration symlink', async () => {
+    const root = await project({ 'other.json': '{}' });
+    await symlink(join(root, 'other.json'), join(root, filename));
+    expect((await run(['init'], root)).code).toBe(2);
+    expect(await readFile(join(root, 'other.json'), 'utf8')).toBe('{}');
+  });
+
+  it.each([
+    ['--source', '../outside'],
+    ['--source', 'missing'],
+    ['--source', 'file.ts'],
+    ['--source', ''],
+    ['--format', 'json'],
+    ['--config', 'other.json'],
+    ['--tsconfig', 'tsconfig.json'],
+    ['--port', '0'],
+  ])('does not write on invalid arguments %j', async (...args) => {
+    const root = await project({ 'file.ts': '' });
+    expect((await run(['init', ...args], root)).code).toBe(2);
+    await expect(readFile(join(root, filename))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
 });
 
 describe('analyze CLI', () => {
