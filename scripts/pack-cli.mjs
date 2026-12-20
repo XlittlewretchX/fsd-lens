@@ -49,6 +49,10 @@ await build({
   tsconfigRaw: {},
 });
 await cp(join(root, 'apps/api/dist/web'), join(staging, 'dist/web'), { recursive: true });
+await mkdir(join(staging, 'templates'));
+for (const name of ['npm.yml', 'pnpm.yml', 'yarn.yml']) {
+  await cp(join(root, 'packages/cli/templates', name), join(staging, 'templates', name));
+}
 
 await writeFile(
   join(staging, 'package.json'),
@@ -66,7 +70,7 @@ await writeFile(
       engines: rootManifest.engines,
       publishConfig: rootManifest.publishConfig,
       bin: { 'fsd-lens': './dist/bin.js' },
-      files: ['dist'],
+      files: ['dist', 'templates'],
       dependencies: runtimeDependencies,
     },
     null,

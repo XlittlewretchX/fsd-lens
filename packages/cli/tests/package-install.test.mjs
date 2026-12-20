@@ -15,20 +15,23 @@ const manifest = JSON.parse(await readFile(join(repository, 'package.json'), 'ut
 const archive = join(repository, 'dist', `${manifest.name}-${manifest.version}.tgz`);
 const yarn = join(repository, 'node_modules/@yarnpkg/cli-dist/bin/yarn.js');
 
-test('archive contains only compiled runtime files and licenses', async () => {
+test('archive contains only runtime files, workflow templates, README and licenses', async () => {
   const { stdout } = await exec('tar', ['-tzf', archive], { cwd: repository });
   const files = stdout.trim().split('\n');
   assert.ok(files.includes('package/dist/bin.js'));
   assert.ok(files.includes('package/README.md'));
   assert.ok(files.includes('package/LICENSE'));
   assert.ok(files.includes('package/dist/web/index.html'));
+  for (const manager of ['npm', 'pnpm', 'yarn']) {
+    assert.ok(files.includes(`package/templates/${manager}.yml`));
+  }
   assert.ok(files.some((file) => file.endsWith('.woff2')));
   assert.ok(files.some((file) => file.endsWith('/font-licenses/Inter.txt')));
   assert.ok(files.some((file) => file.endsWith('/Lucide-LICENSE.txt')));
   for (const file of files) {
     assert.match(
       file,
-      /^package\/(?:package\.json|README\.md|LICENSE|dist\/(?:bin\.js|chunk-[\w-]+\.js|web\/.+))$/u,
+      /^package\/(?:package\.json|README\.md|LICENSE|templates\/(?:npm|pnpm|yarn)\.yml|dist\/(?:bin\.js|chunk-[\w-]+\.js|web\/.+))$/u,
     );
     assert.doesNotMatch(
       file,
