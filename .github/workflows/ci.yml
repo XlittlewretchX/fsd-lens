@@ -15,11 +15,20 @@ jobs:
   check:
     name: ${{ matrix.script }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        script: [typecheck, lint, 'format:check', 'check:architecture', test, build]
+        script:
+          - typecheck
+          - lint
+          - format:check
+          - check:architecture
+          - test
+          - build
+          - test:cli
+          - test:e2e
+          - test:package
     steps:
       - uses: actions/checkout@v6
         with:
@@ -31,4 +40,7 @@ jobs:
         with:
           cache: true
       - run: pnpm install --frozen-lockfile
+      - name: Install Chromium and system dependencies
+        if: matrix.script == 'test:e2e'
+        run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm run ${{ matrix.script }}
