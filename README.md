@@ -66,13 +66,20 @@ npx fsd-lens init
 
 ### Проверка архитектуры в GitHub Actions
 
-Установите `fsd-lens` в корне своего проекта и добавьте в Git манифест и lock-файл.
-Для Yarn и pnpm укажите версию менеджера в поле `packageManager` файла `package.json`, чтобы Corepack использовал её в CI.
-Если исходники находятся в `src`, создайте в корне `fsd-lens.config.json` со значением `{ "sourceDirectory": "src" }`. Для другой структуры укажите свой каталог.
+Чтобы сразу создать конфигурацию и подключить CI, после установки пакета выполните одну команду в корне репозитория:
 
-Скопируйте подходящий шаблон в `.github/workflows/fsd-lens.yml`:
-[npm](packages/cli/templates/npm.yml), [pnpm](packages/cli/templates/pnpm.yml) или [Yarn](packages/cli/templates/yarn.yml).
-После добавления файлов в репозиторий GitHub Actions проверяет архитектуру при push и pull request.
+| Менеджер | Команда                        | Lock-файл                                     |
+| -------- | ------------------------------ | --------------------------------------------- |
+| npm      | `npx fsd-lens init --ci`       | `package-lock.json` или `npm-shrinkwrap.json` |
+| pnpm     | `pnpm exec fsd-lens init --ci` | `pnpm-lock.yaml`                              |
+| Yarn     | `yarn fsd-lens init --ci`      | `yarn.lock`                                   |
+
+Команда создаёт `fsd-lens.config.json` и `.github/workflows/fsd-lens.yml`. Отдельный запуск `init` не требуется. При необходимости добавьте `--source apps/web/src`. При повторном запуске существующие настройки и workflow с расширением `.yml` или `.yaml` сохраняются.
+
+Для нового workflow нужен `package.json` и lock-файл одного менеджера. Если файлов разных менеджеров несколько или поле `packageManager` противоречит lock-файлу, команда объяснит причину и завершится с кодом `2`. Для Yarn и pnpm рекомендуем закрепить версию менеджера в `packageManager`, чтобы Corepack использовал её в CI.
+
+Добавьте в Git конфигурацию, workflow, `package.json` и lock-файл. После отправки изменений на GitHub проверка запускается при push и pull request.
+Шаблоны для ручной настройки доступны в репозитории: [npm](packages/cli/templates/npm.yml), [pnpm](packages/cli/templates/pnpm.yml) и [Yarn](packages/cli/templates/yarn.yml).
 Команда `analyze` завершает проверку с кодом `1` при нарушениях уровня `error` и с кодом `2` при ошибке запуска. Одни предупреждения или сообщения не приводят к сбою.
 Чтобы запретить слияние при неудачной проверке, сделайте проверку `architecture` обязательной в правилах ветки.
 

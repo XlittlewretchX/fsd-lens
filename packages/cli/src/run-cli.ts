@@ -17,9 +17,10 @@ export interface CliIO {
 
 const help = `Использование: fsd-lens analyze [каталог проекта] [параметры]
                fsd-lens serve [каталог проекта] [параметры]
-               fsd-lens init [каталог проекта] [--source <каталог>]
+               fsd-lens init [каталог проекта] [--source <каталог>] [--ci]
 
   --source <каталог>    Корень FSD-слоёв относительно проекта
+  --ci                  Создать проверку GitHub Actions при init (npm, pnpm, Yarn)
   --config <файл>       JSON-конфигурация относительно текущего каталога
   --tsconfig <файл>     Конфигурация TypeScript относительно проекта
   --format <text|json>  Формат отчёта analyze (по умолчанию text)
@@ -64,6 +65,7 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
       allowPositionals: true,
       options: {
         help: { type: 'boolean', short: 'h' },
+        ci: { type: 'boolean' },
         source: { type: 'string' },
         config: { type: 'string' },
         tsconfig: { type: 'string' },
@@ -84,9 +86,10 @@ export async function runCli(args: string[], io: CliIO): Promise<number> {
       for (const option of ['config', 'tsconfig', 'format', 'port'] as const) {
         if (values[option] !== undefined) throw new TypeError(`--${option} недоступен для init`);
       }
-      io.stdout(await initProject(projectDirectory, values.source));
+      io.stdout(await initProject(projectDirectory, values));
       return 0;
     }
+    if (values.ci) throw new TypeError('--ci доступен только для init');
     if (values.format !== undefined && values.format !== 'text' && values.format !== 'json') {
       throw new TypeError('--format принимает только text или json');
     }

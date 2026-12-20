@@ -59,6 +59,12 @@ for (const manager of ['npm', 'pnpm', 'yarn-node-modules', 'yarn-pnp']) {
         YARN_NODE_LINKER: manager === 'yarn-pnp' ? 'pnp' : 'node-modules',
       };
       const options = { cwd: root, env, timeout: 120000, maxBuffer: 4 * 1024 * 1024 };
+      const runWithManager = (args) => {
+        const clean = { ...options, env: { ...env, NODE_OPTIONS: '' } };
+        if (isYarn) return exec(process.execPath, [yarn, 'fsd-lens', ...args], clean);
+        if (manager === 'pnpm') return exec('pnpm', ['exec', 'fsd-lens', ...args], clean);
+        return exec('npm', ['exec', '--offline', '--', 'fsd-lens', ...args], clean);
+      };
       await writeFile(
         join(root, 'package.json'),
         JSON.stringify({
@@ -142,11 +148,7 @@ for (const manager of ['npm', 'pnpm', 'yarn-node-modules', 'yarn-pnp']) {
               (version) => !version.startsWith('workspace:'),
             ),
           );
-          const help = isYarn
-            ? await exec(process.execPath, [yarn, 'fsd-lens', '--help'], options)
-            : manager === 'pnpm'
-              ? await exec('pnpm', ['exec', 'fsd-lens', '--help'], options)
-              : await exec('npm', ['exec', '--offline', '--', 'fsd-lens', '--help'], options);
+          const help = await runWithManager(['--help']);
           assert.match(help.stdout, /fsd-lens analyze/u);
           // Reuse Yarn's loader environment to launch the CLI directly and test graceful signal handling.
           // The ESM loader's own ExperimentalWarning isn't a diagnostic from the application.
@@ -162,6 +164,31 @@ for (const manager of ['npm', 'pnpm', 'yarn-node-modules', 'yarn-pnp']) {
       await cp(join(repository, 'fixtures/rules/restricted-imports'), project, { recursive: true });
       const run = (args) => exec(process.execPath, [bin, ...args], options);
       let original;
+
+      await t.test(
+        'installed init --ci creates a usable config and the matching workflow',
+        async () => {
+          await cp(join(repository, 'fixtures/rules/layer-direction/src'), join(root, 'src'), {
+            recursive: true,
+          });
+          await runWithManager(['init', '--ci']);
+          const workflow = join(root, '.github/workflows/fsd-lens.yml');
+          const expected = join(
+            repository,
+            'packages/cli/templates',
+            `${isYarn ? 'yarn' : manager}.yml`,
+          );
+          assert.equal(await readFile(workflow, 'utf8'), await readFile(expected, 'utf8'));
+          await assert.rejects(run(['analyze']), (error) => {
+            assert.equal(error.code, 1);
+            assert.match(error.stdout, /\[error\] layer-direction/u);
+            return true;
+          });
+          await writeFile(workflow, 'name: Custom\n');
+          await run(['init', '--ci']);
+          assert.equal(await readFile(workflow, 'utf8'), 'name: Custom\n');
+        },
+      );
 
       await t.test(
         'installed analyze reads config and returns text, JSON and failure exit codes',

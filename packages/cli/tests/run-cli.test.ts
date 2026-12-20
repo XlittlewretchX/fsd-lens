@@ -89,6 +89,71 @@ describe('init CLI', () => {
     expect(await readFile(join(root, 'other.json'), 'utf8')).toBe('{}');
   });
 
+  const workflow = '.github/workflows/fsd-lens.yml';
+  const npmProject = { 'package.json': '{}', 'package-lock.json': '{}' };
+
+  it.each([
+    ['npm', 'package-lock.json'],
+    ['npm', 'npm-shrinkwrap.json'],
+    ['pnpm', 'pnpm-lock.yaml'],
+    ['yarn', 'yarn.lock'],
+  ])('adds the %s workflow for %s to a configured project', async (manager, lock) => {
+    const config = '{"sourceDirectory":"client","rules":{"cycles":"error"}}';
+    const root = await project({
+      'package.json': '{}',
+      [lock]: '',
+      [filename]: config,
+      'client/app/index.ts': '',
+      '.github/workflows/test.yml': 'custom',
+    });
+    const result = await run(['init', root, '--ci']);
+    expect(result.code).toBe(0);
+    expect(await readFile(join(root, workflow), 'utf8')).toBe(
+      await readFile(new URL(`../templates/${manager}.yml`, import.meta.url), 'utf8'),
+    );
+    expect(await readFile(join(root, filename), 'utf8')).toBe(config);
+    expect(await readFile(join(root, '.github/workflows/test.yml'), 'utf8')).toBe('custom');
+  });
+
+  it.each(['yml', 'yaml'])('preserves an existing .%s workflow on repeated runs', async (ext) => {
+    const path = `.github/workflows/fsd-lens.${ext}`;
+    const root = await project({ ...npmProject, [path]: 'custom' });
+    expect((await run(['init', '--ci'], root)).code).toBe(0);
+    expect((await run(['init', '--ci'], root)).code).toBe(0);
+    expect(await readFile(join(root, path), 'utf8')).toBe('custom');
+    if (ext === 'yaml')
+      await expect(readFile(join(root, workflow))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it.each<Record<string, string>>([
+    {},
+    { 'package.json': '{}' },
+    { ...npmProject, 'yarn.lock': '' },
+    { ...npmProject, 'package.json': '{"packageManager":"pnpm@11.25.0"}' },
+    { ...npmProject, 'package.json': '{broken' },
+  ])('rejects missing or inconsistent package metadata before writing files: %j', async (files) => {
+    const root = await project(files);
+    expect((await run(['init', '--ci'], root)).code).toBe(2);
+    for (const file of [filename, workflow]) {
+      await expect(readFile(join(root, file))).rejects.toMatchObject({ code: 'ENOENT' });
+    }
+  });
+
+  it('validates existing settings before adding the workflow', async () => {
+    const root = await project({ ...npmProject, [filename]: '{"rules":{"cycles":"fatal"}}' });
+    expect((await run(['init', '--ci'], root)).code).toBe(2);
+    await expect(readFile(join(root, workflow))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it.each(['.github', '.github/workflows'])('refuses a symlink at %s', async (dir) => {
+    const root = await project(npmProject);
+    const outside = await project({});
+    await mkdir(dirname(join(root, dir)), { recursive: true });
+    await symlink(outside, join(root, dir));
+    expect((await run(['init', '--ci'], root)).code).toBe(2);
+    await expect(readFile(join(root, filename))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it.each([
     ['--source', '../outside'],
     ['--source', 'missing'],
@@ -231,6 +296,8 @@ describe('analyze CLI', () => {
 
   it.each([
     ['unknown'],
+    ['analyze', '--ci'],
+    ['serve', '--ci'],
     ['analyze', '.', 'extra'],
     ['analyze', '--unknown'],
     ['analyze', '--format'],
