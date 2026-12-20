@@ -44,3 +44,6 @@ jobs:
         if: matrix.script == 'test:e2e'
         run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm run ${{ matrix.script }}
+      - name: Analyze the web app with the built FSD Lens CLI
+        if: matrix.script == 'build'
+        run: node packages/cli/dist/bin.js analyze . --source apps/web/src --tsconfig apps/web/tsconfig.json
