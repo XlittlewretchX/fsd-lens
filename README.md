@@ -92,12 +92,12 @@ pnpm install --frozen-lockfile
 pnpm pack:cli
 ```
 
-Команда собирает анализатор, CLI, NestJS-сервер и Vue-приложение, затем создаёт `dist/fsd-lens-0.1.0.tgz`. Внутренние модули входят в JavaScript-сборку CLI; архив также содержит статические ресурсы страницы, README и лицензии. Внешние runtime-зависимости устанавливает выбранный менеджер пакетов.
+Команда собирает анализатор, CLI, NestJS-сервер и Vue-приложение, затем создаёт `dist/fsd-lens-0.2.0.tgz`. Внутренние модули входят в JavaScript-сборку CLI. Архив также содержит шаблоны GitHub Actions, статические ресурсы страницы, README и лицензии. Внешние runtime-зависимости устанавливает выбранный менеджер пакетов.
 
 Перейдите в корень анализируемого приложения и установите архив, указав его фактический путь:
 
 ```bash
-npm install --save-dev --ignore-scripts /path/to/fsd-lens/dist/fsd-lens-0.1.0.tgz
+npm install --save-dev --ignore-scripts /path/to/fsd-lens/dist/fsd-lens-0.2.0.tgz
 ```
 
 После установки доступны те же варианты запуска `npx fsd-lens`, что и при установке из npm.
@@ -105,7 +105,7 @@ npm install --save-dev --ignore-scripts /path/to/fsd-lens/dist/fsd-lens-0.1.0.tg
 Чтобы проверить подготовку архива к публикации без отправки пакета в registry:
 
 ```bash
-npm publish ./dist/fsd-lens-0.1.0.tgz --dry-run --ignore-scripts
+npm publish ./dist/fsd-lens-0.2.0.tgz --dry-run --ignore-scripts
 ```
 
 ## Границы анализа
